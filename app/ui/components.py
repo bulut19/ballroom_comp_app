@@ -223,3 +223,63 @@ def status_pill(status: str, paid: bool = True) -> str:
         "tba": pill("TBA pending", "amber"),
         "scratched": pill("Scratched"),
     }.get(status, pill(status))
+
+
+# ---------------------------------------------------------------------------
+# My Events and Notifications pieces (screens 06, 11)
+# ---------------------------------------------------------------------------
+
+ENTRY_CHIPS = {
+    "confirmed": ("Confirmed", "positive"),
+    "pending": ("Pending", "amber"),
+    "unpaid": ("Unpaid", "amber"),
+    "partner_unpaid": ("Partner unpaid", "amber"),
+}
+
+NOTIF_ICONS = {
+    "on_deck": "calendar", "schedule_delay": "clock", "announcement": "bell", "round_posted": "trophy",
+    "tba_proposed": "users", "tba_matched": "users", "tba_unmatched": "users", "partner_fyi": "user",
+    "registered_by_other": "user", "registration_confirmed": "check",
+}
+
+
+def header_with_bell(title: str, unread: bool, on_bell: Callable, key: str) -> None:
+    left, right = st.columns([5, 1], vertical_alignment="center")
+    with left:
+        html(pagehead(title))
+    with right:
+        tap(f"bell_{key}", roundicon("bell", dot=unread), on_bell, label="Notifications")
+
+
+def entry_row(entry: dict) -> str:
+    label, cls = ENTRY_CHIPS.get(entry["chip"], (entry["chip"], ""))
+    return listrow(entry["label"], entry["detail"], right=pill(label, cls))
+
+
+def proposal_body(p: dict) -> str:
+    """Inside of the design .proposal card (the buttons are Streamlit widgets below it)."""
+    them_chip = (pill("ACCEPTED", "positive") if p["them_accepted"] == 1 else
+                 pill("DECLINED", "amber") if p["them_accepted"] == 0 else pill("WAITING", "amber"))
+    if p["status"] == "pending":
+        mine = ("waiting on your response" if p["me_accepted"] is None else
+                f"you accepted · waiting on {p['them_name'].split()[0]}")
+        right = f'<span>{icon("clock")} {e(p["remaining"])}</span>'
+    else:
+        mine = {"accepted": "matched · both accepted", "declined": "declined · back in the pool",
+                "expired": "expired · back in the pool"}[p["status"]]
+        right = pill(p["status"].upper(), "positive" if p["status"] == "accepted" else "amber")
+    badge = pill("CROSS-SCHOOL MATCH", "lav") if p["cross_school"] else pill("MATCH")
+    return (f'<div class="proposal-top">{badge}{right}</div><h3>{e(p["label"])}</h3>'
+            f'<p>Your role: {e(p["my_role"].title())} · {e(mine)}</p>'
+            f'<div class="partnerbox"><div class="avatar">{e(p["them_initials"])}</div>'
+            f'<div><b>{e(p["them_name"])}</b><small>{e(p["them_school"])} · {e(p["them_role"].title())}</small></div>'
+            f'{them_chip}</div>')
+
+
+def notification_card(n: dict, when: str) -> str:
+    unread = n["read_at"] is None
+    dot = '<i class="unread-dot"></i>' if unread else ""
+    title = n["payload"].get("title", n["type"]).upper()
+    return (f'<div class="notification{" unread" if unread else ""}"><div class="notif-icon">'
+            f'{icon(NOTIF_ICONS.get(n["type"], "bell"))}</div><div><b>{e(title)}</b>'
+            f'<p>{e(n["payload"].get("body", ""))}</p><small>{e(when)}</small></div>{dot}</div>')

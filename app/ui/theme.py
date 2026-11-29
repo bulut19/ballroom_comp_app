@@ -267,6 +267,43 @@ STREAMLIT_CSS += """
 .okcard p { margin: 0; font-size: 11px; color: #c3eed1; }
 """
 
+STREAMLIT_CSS += """
+/* ---------- TBA proposal card with widget buttons (design .proposal) ---------- */
+[class*="st-key-prop_"] {
+  background: linear-gradient(135deg, #47304f, #2b1c34); border: 1px solid #996aa8; border-radius: 17px; padding: 12px;
+  gap: 8px !important;
+}
+[class*="st-key-prop_"].matched, [class*="st-key-propdone_"] {
+  background: #2f2238; border: 1px solid #5d4466; border-radius: 17px; padding: 12px; gap: 8px !important;
+}
+[class*="st-key-prop_"] h3, [class*="st-key-propdone_"] h3 { font-size: 16px !important; margin: 13px 0 5px !important; font-weight: 700 !important; }
+[class*="st-key-prop_"] [data-testid="stBaseButton-primary"] { min-height: 37px !important; font-size: 11px !important; }
+[class*="st-key-prop"] [data-testid="stMarkdownContainer"] p { font-size: 10px !important; color: #d9c5df; margin: 0 0 10px; }
+.notification p { font-size: 11px !important; }
+.proposal-top { display: flex; justify-content: space-between; align-items: center; }
+.proposal-top > span:not(.pill) { font-size: 10px; display: flex; align-items: center; gap: 3px; }
+.proposal-top .ico { width: 12px; height: 12px; }
+.tba-state { background: #32223a; border: 1px solid #55415d; border-radius: 12px; padding: 11px 12px; }
+.tba-state b { font-size: 12px; }
+.tba-state small { display: block; font-size: 10px; color: #c7b6cf; margin-top: 4px; line-height: 1.35; }
+.tba-state .pill { float: right; }
+
+/* ---------- notifications ---------- */
+[class*="st-key-tap_notif_"] .notification { margin: 0; }
+[class*="st-key-link_markall"] { justify-content: flex-end; }
+
+/* ---------- demo control tiles (design .demo-grid) ---------- */
+.st-key-demogrid [data-testid="stHorizontalBlock"] { gap: 7px; }
+.st-key-demogrid button {
+  min-height: 78px !important; border: 1px solid #73547e !important; border-radius: 12px !important;
+  background: linear-gradient(130deg, #4c3158, #38243f) !important; color: #fff9ff !important; width: 100%;
+}
+.st-key-demogrid button > div > span { display: flex; flex-direction: column !important; align-items: center; gap: 5px; }
+.st-key-demogrid button p { font-size: 10px !important; font-weight: 700; text-align: center; line-height: 1.2; }
+.st-key-demogrid button [data-testid="stIconMaterial"] { color: #dfa3f9; font-size: 22px; }
+.st-key-demogrid button:disabled { opacity: .45; }
+"""
+
 
 def inject() -> None:
     """Inject all CSS. Call once per run, before rendering any view."""
