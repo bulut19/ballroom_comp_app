@@ -122,12 +122,15 @@ def test_tba_goes_to_pool(world):
     waltz = row(groups, "Smooth", "Waltz")["event_id"]
     db.set_dance(rid, waltz, "tba")
     conn = db.connect()
-    pool = conn.execute("SELECT role, status FROM tba_pool WHERE event_id=? ORDER BY pool_id", (waltz,)).fetchall()
+    mine = conn.execute(
+        "SELECT p.role, p.status FROM tba_pool p JOIN entries e USING(entry_id) WHERE p.event_id=? "
+        "AND e.follow_registration_id=?", (waltz, rid)).fetchall()
     conn.close()
-    assert [tuple(p) for p in pool] == [("lead", "waiting"), ("follow", "waiting")]  # Jordan Lee, then Maya
+    assert [tuple(p) for p in mine] == [("follow", "waiting")]
     db.set_dance(rid, waltz, None)  # removing withdraws from the pool
     conn = db.connect()
-    assert conn.execute("SELECT status FROM tba_pool WHERE role='follow' AND event_id=?", (waltz,)).fetchone()[0] == "withdrawn"
+    assert conn.execute("SELECT p.status FROM tba_pool p JOIN entries e USING(entry_id) WHERE p.event_id=? "
+                        "AND e.follow_registration_id=?", (waltz, rid)).fetchone()[0] == "withdrawn"
     conn.close()
 
 

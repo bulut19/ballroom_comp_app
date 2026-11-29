@@ -375,13 +375,6 @@ def _todo(phase: int):
     raise NotImplementedError(f"Implemented in phase {phase}")
 
 
-def get_entries(registration_id): _todo(3)
-def get_proposals(profile_id): _todo(3)
-def respond_to_proposal(proposal_id, profile_id, accept): _todo(3)
-def run_matching(comp_id): _todo(3)
-def get_notifications(profile_id, category=None): _todo(3)
-def mark_read(notification_id): _todo(3)
-def mark_all_read(profile_id): _todo(3)
 def get_schedule(registration_id=None, comp_id=None): _todo(4)
 def list_results(profile_id, comp_id): _todo(5)
 def get_round_results(profile_id, event_id): _todo(5)
@@ -396,7 +389,6 @@ def save_schedule(comp_id, schedule): _todo(6)
 def save_judges_rules(comp_id, judges, sections): _todo(6)
 def publish_comp(comp_id): _todo(6)
 # Demo Control
-def reset_demo(): _todo(4)
 def start_next_heat(comp_id): _todo(4)
 def add_delay(comp_id, ring_id, minutes): _todo(4)
 def post_callbacks(comp_id): _todo(5)
@@ -512,6 +504,114 @@ def list_comp_events(comp_id) -> list[dict]:
             "GROUP BY s.style_id, l.level_id ORDER BY s.sort_order, l.level_rank", (comp_id,)))
     finally:
         conn.close()
+
+
+# ---------------------------------------------------------------------------
+# My Events, TBA matching, inbox (logic in core.matching / core.my_events)
+# ---------------------------------------------------------------------------
+from core import matching as _match  # noqa: E402
+from core import my_events as _me  # noqa: E402
+from core import notify as _notify  # noqa: E402
+
+
+def _read(fn, *args):
+    conn = connect()
+    try:
+        return fn(conn, *args)
+    finally:
+        conn.close()
+
+
+def my_registrations(profile_id) -> list[dict]:
+    return _read(_me.my_registrations, profile_id)
+
+
+def get_entries(registration_id) -> list[dict]:
+    return _read(_me.get_entries, registration_id)
+
+
+def get_proposals(profile_id, comp_id=None) -> list[dict]:
+    # expiry may write, so use a transaction
+    with tx() as conn:
+        return _me.get_proposals(conn, profile_id, comp_id)
+
+
+def respond_to_proposal(proposal_id, profile_id, accept) -> dict:
+    with tx() as conn:
+        return _match.respond(conn, proposal_id, profile_id, accept)
+
+
+def run_matching(comp_id, auto_accept_except=None) -> dict:
+    """Demo Control: one matching pass. auto_accept_except = profile ids that answer themselves."""
+    with tx() as conn:
+        return _match.run_matching(conn, comp_id, auto_accept_except)
+
+
+def get_tba_overview(registration_id) -> list[dict]:
+    return _read(_me.tba_overview, registration_id)
+
+
+def get_requests(profile_id) -> list[dict]:
+    return _read(_me.requests, profile_id)
+
+
+def get_notifications(profile_id, category=None) -> list[dict]:
+    return _read(_me.get_notifications, profile_id, category)
+
+
+def latest_notification_id(profile_id) -> int:
+    conn = connect()
+    try:
+        return conn.execute("SELECT COALESCE(MAX(notification_id), 0) FROM notifications WHERE profile_id=?",
+                            (profile_id,)).fetchone()[0]
+    finally:
+        conn.close()
+
+
+def notifications_after(profile_id, notification_id) -> list[dict]:
+    """New notifications since an id (for toasts)."""
+    return [n for n in get_notifications(profile_id) if n["notification_id"] > notification_id]
+
+
+def mark_read(notification_id) -> None:
+    with tx() as conn:
+        conn.execute("UPDATE notifications SET read_at=? WHERE notification_id=? AND read_at IS NULL",
+                     (clock.to_iso(clock.get_now(conn)), notification_id))
+
+
+def mark_all_read(profile_id) -> None:
+    with tx() as conn:
+        conn.execute("UPDATE notifications SET read_at=? WHERE profile_id=? AND read_at IS NULL",
+                     (clock.to_iso(clock.get_now(conn)), profile_id))
+
+
+def get_notification_prefs(profile_id) -> dict:
+    conn = connect()
+    try:
+        return {t: _notify.enabled(conn, profile_id, t) for t in _notify.TYPES}
+    finally:
+        conn.close()
+
+
+def set_notification_pref(profile_id, ntype, enabled) -> None:
+    with tx() as conn:
+        conn.execute("INSERT INTO notification_prefs(profile_id, type, enabled) VALUES (?,?,?) "
+                     "ON CONFLICT(profile_id, type) DO UPDATE SET enabled=excluded.enabled",
+                     (profile_id, ntype, int(bool(enabled))))
+
+
+def time_ago(ts) -> str:
+    conn = connect()
+    try:
+        return _me.time_ago(ts, clock.get_now(conn))
+    finally:
+        conn.close()
+
+
+def reset_demo() -> None:
+    """Demo Control: rebuild the seeded scenario (stage A). Phase 4 extends the stage logic."""
+    from seed import generate_data
+    generate_data.build()
 
 
 def dumps(obj) -> str:
