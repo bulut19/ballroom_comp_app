@@ -17,7 +17,7 @@ import streamlit as st  # noqa: E402
 from app import router  # noqa: E402
 from app.ui import components as ui  # noqa: E402
 from app.ui import theme  # noqa: E402
-from app.views import comp_info, find, home, placeholder, profile  # noqa: E402
+from app.views import comp_info, confirm, find, home, placeholder, profile, register, review_pay, signup  # noqa: E402
 from core import db  # noqa: E402
 
 st.set_page_config(page_title="Collegiate Ballroom", page_icon=":material/music_note:",
@@ -44,10 +44,13 @@ PAGES = {
     "find": find.render,
     "comp_info": comp_info.render,
     "profile": profile.render,
+    "register": register.render,
+    "signup": signup.render,
+    "review_pay": review_pay.render,
+    "confirm": confirm.render,
 }
 PLACEHOLDERS = {
     "my_events": ("My Events", "Entries, TBA matching and requests arrive in phase 3."),
-    "register": ("Register & Pay", "The four-step registration flow arrives in phase 2."),
     "schedule": ("My Schedule", "Live schedule with confidence-labeled ETAs arrives in phase 4."),
     "results": ("Results", "Round and final results (BCE style) arrive in phase 5."),
     "notifications": ("Notifications", "The in-app inbox arrives in phase 3."),
