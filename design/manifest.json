@@ -1,0 +1,74 @@
+[
+  {
+    "page": "01",
+    "name": "Home",
+    "file": "01_home.html",
+    "png": "01_home.png"
+  },
+  {
+    "page": "02",
+    "name": "Find Competitions",
+    "file": "02_find_competitions.html",
+    "png": "02_find_competitions.png"
+  },
+  {
+    "page": "03",
+    "name": "Competition Info",
+    "file": "03_competition_info.html",
+    "png": "03_competition_info.png"
+  },
+  {
+    "page": "04",
+    "name": "Register & Pay",
+    "file": "04_register_pay.html",
+    "png": "04_register_pay.png"
+  },
+  {
+    "page": "05",
+    "name": "Sign Up for Events",
+    "file": "05_sign_up_for_events.html",
+    "png": "05_sign_up_for_events.png"
+  },
+  {
+    "page": "06",
+    "name": "My Entries & TBA",
+    "file": "06_my_entries_tba.html",
+    "png": "06_my_entries_tba.png"
+  },
+  {
+    "page": "07",
+    "name": "My Schedule",
+    "file": "07_my_schedule.html",
+    "png": "07_my_schedule.png"
+  },
+  {
+    "page": "08",
+    "name": "Live Results",
+    "file": "08_live_results.html",
+    "png": "08_live_results.png"
+  },
+  {
+    "page": "09",
+    "name": "Round & Final Results",
+    "file": "09_round_final_results.html",
+    "png": "09_round_final_results.png"
+  },
+  {
+    "page": "10",
+    "name": "My Profile",
+    "file": "10_my_profile.html",
+    "png": "10_my_profile.png"
+  },
+  {
+    "page": "11",
+    "name": "Notifications",
+    "file": "11_notifications.html",
+    "png": "11_notifications.png"
+  },
+  {
+    "page": "12",
+    "name": "Organizer Console",
+    "file": "12_organizer_console.html",
+    "png": "12_organizer_console.png"
+  }
+]
