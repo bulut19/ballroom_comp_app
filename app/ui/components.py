@@ -1,0 +1,167 @@
+"""Reusable UI pieces built from the design's CSS classes.
+
+HTML helpers return strings (no leading whitespace or newlines, so Streamlit's
+markdown parser never turns them into code blocks). Streamlit helpers render.
+"""
+from __future__ import annotations
+
+from datetime import date, datetime
+from html import escape
+from typing import Callable
+
+import streamlit as st
+
+from app.ui.icons import icon
+from app.ui.theme import img_var
+
+
+def html(s: str) -> None:
+    st.markdown(s, unsafe_allow_html=True)
+
+
+def e(s) -> str:
+    return escape(str(s if s is not None else ""))
+
+
+# ---------------------------------------------------------------------------
+# Formatting
+# ---------------------------------------------------------------------------
+
+def fmt_date(d: str | date) -> str:
+    if isinstance(d, str):
+        d = datetime.strptime(d[:10], "%Y-%m-%d").date()
+    return f"{d.strftime('%b')} {d.day}, {d.year}"
+
+
+def fmt_range(start: str, end: str) -> str:
+    s = datetime.strptime(start, "%Y-%m-%d").date()
+    t = datetime.strptime(end, "%Y-%m-%d").date()
+    if s == t:
+        return fmt_date(s)
+    if s.month == t.month:
+        return f"{s.strftime('%b')} {s.day}–{t.day}, {t.year}"
+    return f"{s.strftime('%b')} {s.day} – {fmt_date(t)}"
+
+
+def ordinal(n: int) -> str:
+    suffix = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return f"{n}{suffix}"
+
+
+# ---------------------------------------------------------------------------
+# HTML snippets
+# ---------------------------------------------------------------------------
+
+def pill(text: str, cls: str = "") -> str:
+    return f'<span class="pill {cls}">{e(text)}</span>'
+
+
+def section_title(title: str, right: str = "") -> str:
+    return f'<div class="section-title"><h2>{e(title)}</h2><span>{e(right)}</span></div>'
+
+
+def note(text: str) -> str:
+    return f'<div class="note">{e(text)}</div>'
+
+
+def pagehead(title: str) -> str:
+    return f'<header class="pagehead"><h1>{e(title)}</h1></header>'
+
+
+def stats_grid(items: list[tuple[str, str | int, str]]) -> str:
+    """items: (icon name, value, label)."""
+    cls = "stats-grid three" if len(items) == 3 else "stats-grid"
+    cells = "".join(f'<div class="ministat">{icon(i)}<b>{e(v)}</b><span>{e(l)}</span></div>' for i, v, l in items)
+    return f'<div class="{cls}">{cells}</div>'
+
+
+def date_place(comp: dict) -> str:
+    return (f'{icon("calendar")} {e(fmt_range(comp["start_date"], comp["end_date"]))}&nbsp;&nbsp;'
+            f'{icon("map")} {e(comp["city"])}, {e(comp["state"])}')
+
+
+def comp_card(comp: dict, show_heart: bool = True) -> str:
+    """Image-led directory card (screen 02)."""
+    tags = "".join(pill(s) for s in comp["styles"][:4])
+    if len(comp["styles"]) > 4:
+        tags += pill(f"+{len(comp['styles']) - 4}")
+    saved = " saved" if comp.get("saved") else ""
+    heart = f'<div class="favorite{saved}">{icon("heart")}</div>' if show_heart else ""
+    bg = f"background-image:linear-gradient(180deg,transparent 12%,#17101df2 98%),{img_var(comp['hero_image'])}"
+    return (f'<div class="comp-card" style="{bg}"><span class="badge">{e(comp["badge"])}</span>{heart}'
+            f'<div class="comp-card-content"><h3>{e(comp["name"])}</h3><p>{date_place(comp)}</p>'
+            f'<div class="small-tags">{tags}</div></div></div>')
+
+
+def hero_card(comp: dict, label: str) -> str:
+    """Home 'next competition' hero (screen 01)."""
+    bg = f"background-image:linear-gradient(180deg,transparent 6%,#1b1023f0 100%),{img_var(comp['hero_image'])}"
+    return (f'<div class="hero dancer" style="{bg}"><div class="hero-inner">{pill(label, "lav")}'
+            f'<div class="hero-name">{e(comp["name"])}</div><p>{date_place(comp)}</p></div>'
+            f'<div class="circle-arrow">{icon("chevron")}</div></div>')
+
+
+def compmini(comp: dict) -> str:
+    """Compact comp row used at the top of 04-08."""
+    return (f'<div class="compmini"><div class="miniimage" style="background-image:{img_var(comp["hero_image"])}"></div>'
+            f'<div><b>{e(comp["name"])}</b><small>{icon("calendar")} {e(fmt_range(comp["start_date"], comp["end_date"]))}'
+            f' &nbsp;·&nbsp; {e(comp["city"])}, {e(comp["state"])}</small></div>'
+            f'{icon("chevron", "right-icon")}</div>')
+
+
+def action_tile(title: str, sub: str, ico: str, tone: str) -> str:
+    return f'<div class="action {tone}">{icon(ico)}<b>{e(title)}</b><small>{e(sub)}</small></div>'
+
+
+def roundicon(ico: str, dot: bool = False) -> str:
+    d = '<i class="dot"></i>' if dot else ""
+    return f'<div class="roundicon" style="display:inline-block">{icon(ico)}{d}</div>'
+
+
+def placeholder(title: str, body: str) -> str:
+    return f'<div class="placeholder-card"><b>{e(title)}</b><p>{e(body)}</p></div>'
+
+
+# ---------------------------------------------------------------------------
+# Streamlit helpers
+# ---------------------------------------------------------------------------
+
+def tap(key: str, card_html: str, on_click: Callable, args: tuple = (), label: str = "Open",
+        extra: Callable | None = None, kwargs: dict | None = None) -> None:
+    """Render a design card and make the whole card clickable.
+
+    `extra` can render more overlay widgets inside the same container (e.g. the heart)."""
+    with st.container(key=f"tap_{key}"):
+        html(card_html)
+        st.button(label, key=f"ovl_{key}", on_click=on_click, args=args, kwargs=kwargs)
+        if extra:
+            extra()
+
+
+def segmented(key: str, options: list[str], default: str | None = None) -> str:
+    """Design .segmented control. Returns the selected option (kept in session_state)."""
+    state_key = f"seg_value_{key}"
+    if state_key not in st.session_state:
+        st.session_state[state_key] = default or options[0]
+
+    def _set(v):
+        st.session_state[state_key] = v
+
+    with st.container(key=f"seg_{key}"):
+        cols = st.columns(len(options))
+        for col, opt in zip(cols, options):
+            with col:
+                st.button(opt, key=f"segbtn_{key}_{opt}", on_click=_set, args=(opt,),
+                          type="primary" if st.session_state[state_key] == opt else "secondary",
+                          width="stretch")
+    return st.session_state[state_key]
+
+
+def bottom_nav(items: list[tuple[str, str, str]], active: str, on_click: Callable) -> None:
+    """Fixed bottom nav. items: (target, label, material icon)."""
+    with st.container(key="bottomnav"):
+        cols = st.columns(len(items))
+        for col, (target, label, mat) in zip(cols, items):
+            with col:
+                st.button(label, key=f"nav_{target}", icon=f":material/{mat}:", on_click=on_click, args=(target,),
+                          type="primary" if target == active else "secondary", width="stretch")
