@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS dancer_profiles (
     city           TEXT,
     state          TEXT,
     is_organizer   INTEGER NOT NULL DEFAULT 0,
+    default_levels_json TEXT NOT NULL DEFAULT '{}',  -- prefill for Register step 1, {"Latin": "Silver"}
     source_system  TEXT NOT NULL DEFAULT 'mock',
     source_id      TEXT,
     last_synced_at TEXT
@@ -165,6 +166,7 @@ CREATE INDEX IF NOT EXISTS idx_events_comp ON events(comp_id);
 CREATE TABLE IF NOT EXISTS orders (
     order_id   INTEGER PRIMARY KEY,
     order_no   TEXT NOT NULL UNIQUE,
+    registration_id TEXT,                     -- each dancer pays for their own registration
     date       TEXT NOT NULL,
     amount     REAL NOT NULL,
     status     TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paid', 'refunded')),
@@ -191,6 +193,7 @@ CREATE TABLE IF NOT EXISTS registrations (
     levels_json     TEXT NOT NULL DEFAULT '{}',   -- {"Latin": "Silver", ...}
     age_division    TEXT NOT NULL DEFAULT 'Collegiate',
     school_id       INTEGER REFERENCES schools(school_id),
+    back_number     INTEGER,                  -- competitor number, used as couple number for the lead
     order_id        INTEGER REFERENCES orders(order_id),
     created_at      TEXT NOT NULL,
     source_system   TEXT NOT NULL DEFAULT 'mock',
