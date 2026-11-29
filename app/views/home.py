@@ -1,0 +1,70 @@
+"""Screen 01: Home. Greeting, next competition, season counters, quick actions, bell."""
+from __future__ import annotations
+
+import streamlit as st
+
+from app import router
+from app.ui import components as ui
+from core import db
+
+
+def persona_picker() -> None:
+    """Demo 'Log in as' picker (replaces real authentication)."""
+    dancers = db.list_dancers()
+    ids = [d["profile_id"] for d in dancers]
+    labels = {d["profile_id"]: f'{d["first_name"]} {d["last_name"]} · {d["school_abbr"]} · {d["account_code"]}'
+              for d in dancers}
+    current = st.session_state.profile_id
+    with st.container(key="persona_box"):
+        choice = st.selectbox("Demo · Log in as", ids, index=ids.index(current) if current in ids else 0,
+                              format_func=labels.get, key="persona_select")
+    if choice != current:
+        st.session_state.profile_id = choice
+        st.rerun()
+
+
+def render() -> None:
+    persona_picker()
+    pid = st.session_state.profile_id
+    me = db.get_dancer(pid)
+
+    # Greeting + bell
+    left, right = st.columns([5, 1], vertical_alignment="center")
+    with left:
+        ui.html(f'<header class="greet"><div><h1>Hi, {ui.e(me["first_name"])} <span class="hi">✳</span></h1>'
+                f'<p>Collegiate Ballroom · {ui.e(me["school"])}</p></div></header>')
+    with right:
+        ui.tap("bell", ui.roundicon("bell", dot=db.get_unread_count(pid) > 0),
+               router.go, ("notifications",), label="Notifications")
+
+    # Next competition hero
+    comp = db.next_comp_for(pid)
+    if comp:
+        ui.tap(f"hero_{comp['comp_id']}", ui.hero_card(comp, comp["hero_label"]),
+               router.go, ("comp_info",), label="Open competition", kwargs={"comp_id": comp["comp_id"]})
+    else:
+        ui.html(ui.placeholder("No upcoming competitions", "Check Find Competitions for new comps."))
+
+    # Season counters: same query as the profile (core.profile_stats), never typed in.
+    stats = db.get_profile_stats(pid)
+    ui.html(ui.section_title("This Season at a Glance", f"Season {stats['season']}"))
+    ui.html(ui.stats_grid([("trophy", stats["comps"], "Comps"), ("calendar", stats["events"], "Events"),
+                           ("star", stats["finals"], "Finals"), ("trophy", stats["podiums"], "Podium")]))
+
+    # Quick actions
+    ui.html(ui.section_title("Quick Actions"))
+    tiles = [
+        ("find", "Find Competitions", "Explore collegiate comps", "search", "violet"),
+        ("schedule", "My Schedule", "Your upcoming heats", "calendar", "rose"),
+        ("results", "Results", "Rounds & finals", "chart", "blue"),
+        ("profile", "My Profile", "History & progress", "user", "berry"),
+    ]
+    for row in (tiles[:2], tiles[2:]):
+        cols = st.columns(2)
+        for col, (target, title, sub, ico, tone) in zip(cols, row):
+            with col:
+                nav = router.go if target == "find" else router.nav_to
+                ui.tap(f"qa_{target}", ui.action_tile(title, sub, ico, tone), nav, (target,), label=title)
+
+    ui.html(ui.note("Demo data: season counters are computed from seeded fake records, "
+                    "not imported from O2CM or BCE."))
