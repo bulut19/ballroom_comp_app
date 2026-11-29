@@ -1,0 +1,414 @@
+"""SQLite connection helper and the data access contract (docs/BUILD_PLAN.md section 7).
+
+Pages call only these functions. They return plain dicts / lists of dicts.
+Functions for later phases are listed at the bottom as stubs so the contract is visible.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime
+from pathlib import Path
+
+from core import clock
+
+ROOT = Path(__file__).resolve().parent.parent
+SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
+
+
+def db_path() -> Path:
+    """data/ballroom.db by default; tests point BALLROOM_DB at a temp file."""
+    return Path(os.environ.get("BALLROOM_DB", ROOT / "data" / "ballroom.db"))
+
+
+def connect(path: Path | str | None = None) -> sqlite3.Connection:
+    conn = sqlite3.connect(str(path or db_path()), timeout=10)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA journal_mode = WAL")
+    return conn
+
+
+@contextmanager
+def tx(path: Path | str | None = None):
+    """Short write transaction: commit on success, roll back on error, always close."""
+    conn = connect(path)
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def init_db(path: Path | str | None = None, fresh: bool = False) -> None:
+    p = Path(path or db_path())
+    p.parent.mkdir(parents=True, exist_ok=True)
+    if fresh:
+        for suffix in ("", "-wal", "-shm"):
+            f = Path(str(p) + suffix)
+            if f.exists():
+                f.unlink()
+    with tx(p) as conn:
+        conn.executescript(SCHEMA_PATH.read_text())
+
+
+def _rows(cur) -> list[dict]:
+    return [dict(r) for r in cur.fetchall()]
+
+
+def _one(cur) -> dict | None:
+    r = cur.fetchone()
+    return dict(r) if r else None
+
+
+# ---------------------------------------------------------------------------
+# Demo state
+# ---------------------------------------------------------------------------
+
+def get_stage() -> str:
+    conn = connect()
+    try:
+        r = conn.execute("SELECT value FROM demo_state WHERE key='stage'").fetchone()
+        return r["value"] if r else "A"
+    finally:
+        conn.close()
+
+
+def get_live_comp_id() -> int | None:
+    conn = connect()
+    try:
+        r = conn.execute("SELECT value FROM demo_state WHERE key='live_comp_id'").fetchone()
+        return int(r["value"]) if r and r["value"] else None
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Competitions (directory)
+# ---------------------------------------------------------------------------
+
+def comp_status(comp: dict, now: datetime) -> str:
+    """upcoming / live / past, derived from the (simulated) clock, never stored by hand."""
+    if comp.get("status") == "draft":
+        return "draft"
+    d = now.date().isoformat()
+    if d < comp["start_date"]:
+        return "upcoming"
+    if d <= comp["end_date"]:
+        return "live"
+    return "past"
+
+
+def registration_state(comp: dict, now: datetime) -> str:
+    """not_open / open / closed for registration."""
+    opens = clock.parse(comp.get("registration_open"))
+    closes = clock.parse(comp.get("registration_close"))
+    if opens and now < opens:
+        return "not_open"
+    if closes and now > closes:
+        return "closed"
+    return "open"
+
+
+def comp_badge(comp: dict, now: datetime) -> str:
+    """Status badge text for cards: Registration Open, Opens Dec 1, Live, Results, ..."""
+    status = comp_status(comp, now)
+    if status == "live":
+        return "Live"
+    if status == "past":
+        return "Results Posted"
+    reg = registration_state(comp, now)
+    if reg == "open":
+        return "Registration Open"
+    if reg == "not_open":
+        opens = clock.parse(comp["registration_open"])
+        return f"Opens {opens.strftime('%b')} {opens.day}"
+    return "Registration Closed"
+
+
+def _decorate(conn, comps: list[dict], now: datetime) -> list[dict]:
+    for c in comps:
+        c["status"] = comp_status(c, now)
+        c["badge"] = comp_badge(c, now)
+        c["registration_state"] = registration_state(c, now)
+        c["styles"] = [
+            r["name"]
+            for r in conn.execute(
+                "SELECT s.name FROM comp_styles cs JOIN styles s USING(style_id) "
+                "WHERE cs.comp_id=? ORDER BY s.sort_order",
+                (c["comp_id"],),
+            )
+        ]
+        c["levels"] = [
+            r["name"]
+            for r in conn.execute(
+                "SELECT DISTINCT l.name, l.level_rank FROM comp_levels cl JOIN levels l USING(level_id) "
+                "WHERE cl.comp_id=? ORDER BY l.level_rank",
+                (c["comp_id"],),
+            )
+        ]
+    return comps
+
+
+_COMP_SELECT = (
+    "SELECT c.*, s.name AS host_school, s.abbreviation AS host_abbr "
+    "FROM competitions c LEFT JOIN schools s ON s.school_id = c.host_school_id "
+)
+
+
+def list_comps(status: str | None = None, query: str | None = None, filters: dict | None = None,
+               profile_id: int | None = None) -> list[dict]:
+    """Directory listing.
+
+    status: upcoming / live / past / None (all). query matches name, host school, city, state.
+    filters: {"state": "TX", "style": "Latin", "level": "Silver", "date": "30d"|"season"|None,
+              "saved_only": bool}
+    profile_id: when given, each comp gets a `saved` flag.
+    """
+    filters = filters or {}
+    conn = connect()
+    try:
+        now = clock.get_now(conn)
+        comps = _rows(conn.execute(_COMP_SELECT + "WHERE c.published=1 ORDER BY c.start_date"))
+        comps = _decorate(conn, comps, now)
+        saved = set()
+        if profile_id:
+            saved = {r["comp_id"] for r in conn.execute(
+                "SELECT comp_id FROM saved_comps WHERE profile_id=?", (profile_id,))}
+    finally:
+        conn.close()
+
+    out = []
+    q = (query or "").strip().lower()
+    for c in comps:
+        c["saved"] = c["comp_id"] in saved
+        if status and c["status"] != status:
+            continue
+        if q:
+            hay = " ".join(str(c.get(k) or "") for k in ("name", "host_school", "host_abbr", "city", "state", "venue")).lower()
+            if q not in hay:
+                continue
+        if filters.get("state") and c["state"] != filters["state"]:
+            continue
+        if filters.get("style") and filters["style"] not in c["styles"]:
+            continue
+        if filters.get("level") and filters["level"] not in c["levels"]:
+            continue
+        if filters.get("date"):
+            days = (datetime.strptime(c["start_date"], "%Y-%m-%d").date() - now.date()).days
+            if filters["date"] == "30d" and not (0 <= days <= 30):
+                continue
+            if filters["date"] == "90d" and not (0 <= days <= 90):
+                continue
+            if filters["date"] == "season":
+                s, e, _ = clock.season_of(now.date())
+                if not (s.isoformat() <= c["start_date"] <= e.isoformat()):
+                    continue
+        if filters.get("saved_only") and not c["saved"]:
+            continue
+        out.append(c)
+    # Past comps read best newest-first.
+    if status == "past":
+        out.sort(key=lambda c: c["start_date"], reverse=True)
+    return out
+
+
+def get_comp(comp_id: int) -> dict | None:
+    conn = connect()
+    try:
+        now = clock.get_now(conn)
+        c = _one(conn.execute(_COMP_SELECT + "WHERE c.comp_id=?", (comp_id,)))
+        if not c:
+            return None
+        c = _decorate(conn, [c], now)[0]
+        c["info_sections"] = _rows(conn.execute(
+            "SELECT * FROM comp_info_sections WHERE comp_id=? ORDER BY sort_order", (comp_id,)))
+        c["rings"] = _rows(conn.execute("SELECT * FROM rings WHERE comp_id=? ORDER BY ring_id", (comp_id,)))
+        return c
+    finally:
+        conn.close()
+
+
+def comp_filter_options() -> dict:
+    """Values for the directory filter chips, from data (not hard-coded)."""
+    conn = connect()
+    try:
+        states = [r[0] for r in conn.execute(
+            "SELECT DISTINCT state FROM competitions WHERE published=1 ORDER BY state")]
+        styles = [r[0] for r in conn.execute("SELECT name FROM styles ORDER BY sort_order")]
+        levels = [r[0] for r in conn.execute("SELECT name FROM levels ORDER BY level_rank")]
+        return {"state": states, "style": styles, "level": levels}
+    finally:
+        conn.close()
+
+
+def toggle_save_comp(profile_id: int, comp_id: int) -> bool:
+    """Heart icon. Returns the new saved state."""
+    with tx() as conn:
+        exists = conn.execute(
+            "SELECT 1 FROM saved_comps WHERE profile_id=? AND comp_id=?", (profile_id, comp_id)).fetchone()
+        if exists:
+            conn.execute("DELETE FROM saved_comps WHERE profile_id=? AND comp_id=?", (profile_id, comp_id))
+            return False
+        conn.execute("INSERT INTO saved_comps VALUES (?,?,?)",
+                     (profile_id, comp_id, clock.to_iso(clock.get_now(conn))))
+        return True
+
+
+def next_comp_for(profile_id: int) -> dict | None:
+    """Home hero: the dancer's next registered upcoming/live comp, else the next comp with
+    registration open. Adds `hero_label` (NEXT COMPETITION / LIVE NOW / REGISTRATION OPEN)."""
+    conn = connect()
+    try:
+        registered = {r[0] for r in conn.execute(
+            "SELECT comp_id FROM registrations WHERE profile_id=?", (profile_id,))}
+    finally:
+        conn.close()
+    active = [c for c in list_comps(profile_id=profile_id) if c["status"] in ("upcoming", "live")]
+    mine = [c for c in active if c["comp_id"] in registered]
+    if mine:
+        c = mine[0]
+        c["hero_label"] = "LIVE NOW" if c["status"] == "live" else "NEXT COMPETITION"
+        c["registered"] = True
+        return c
+    open_ = [c for c in active if c["registration_state"] == "open" or c["status"] == "live"]
+    if open_:
+        c = open_[0]
+        c["hero_label"] = "LIVE NOW" if c["status"] == "live" else "REGISTRATION OPEN"
+        c["registered"] = False
+        return c
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Profiles
+# ---------------------------------------------------------------------------
+
+_DANCER_SELECT = (
+    "SELECT d.*, s.name AS school, s.abbreviation AS school_abbr "
+    "FROM dancer_profiles d LEFT JOIN schools s USING(school_id) "
+)
+
+
+def list_dancers(include_organizers: bool = False) -> list[dict]:
+    where = "" if include_organizers else "WHERE d.is_organizer=0 "
+    conn = connect()
+    try:
+        return _rows(conn.execute(_DANCER_SELECT + where + "ORDER BY d.profile_id"))
+    finally:
+        conn.close()
+
+
+def get_dancer(profile_id: int) -> dict | None:
+    conn = connect()
+    try:
+        return _one(conn.execute(_DANCER_SELECT + "WHERE d.profile_id=?", (profile_id,)))
+    finally:
+        conn.close()
+
+
+def get_organizer() -> dict | None:
+    conn = connect()
+    try:
+        return _one(conn.execute(_DANCER_SELECT + "WHERE d.is_organizer=1 ORDER BY d.profile_id LIMIT 1"))
+    finally:
+        conn.close()
+
+
+def find_partner(query: str, exclude_profile_id: int | None = None) -> list[dict]:
+    """Partner lookup. An exact account code (e.g. MC-4821) wins; name search is a convenience."""
+    q = (query or "").strip()
+    if not q:
+        return []
+    conn = connect()
+    try:
+        exact = _rows(conn.execute(_DANCER_SELECT + "WHERE upper(d.account_code)=upper(?) AND d.is_organizer=0", (q,)))
+        if exact:
+            return [d for d in exact if d["profile_id"] != exclude_profile_id]
+        like = f"%{q.lower()}%"
+        rows = _rows(conn.execute(
+            _DANCER_SELECT + "WHERE d.is_organizer=0 AND lower(d.first_name || ' ' || d.last_name) LIKE ? "
+            "ORDER BY d.last_name LIMIT 10", (like,)))
+        return [d for d in rows if d["profile_id"] != exclude_profile_id]
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Notifications (badge only in phase 1; inbox in phase 3)
+# ---------------------------------------------------------------------------
+
+def get_unread_count(profile_id: int) -> int:
+    conn = connect()
+    try:
+        return conn.execute(
+            "SELECT COUNT(*) FROM notifications WHERE profile_id=? AND read_at IS NULL", (profile_id,)
+        ).fetchone()[0]
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Profile stats (thin wrapper; logic in core.profile_stats so Home and Profile share it)
+# ---------------------------------------------------------------------------
+
+def get_profile_stats(profile_id: int, season: str | None = None) -> dict:
+    from core import profile_stats
+
+    conn = connect()
+    try:
+        return profile_stats.season_counters(conn, profile_id, season)
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Contract stubs for later phases (signatures agreed in BUILD_PLAN section 7)
+# ---------------------------------------------------------------------------
+
+def _todo(phase: int):
+    raise NotImplementedError(f"Implemented in phase {phase}")
+
+
+def register(profile_id, comp_id, role, age_division, levels): _todo(2)
+def list_events(comp_id, registration_id): _todo(2)
+def add_entry(registration_id, event_id, mode, partner_reg_id=None, role=None): _todo(2)
+def price_order(registration_id): _todo(2)
+def pay(registration_id): _todo(2)
+def get_entries(registration_id): _todo(3)
+def get_proposals(profile_id): _todo(3)
+def respond_to_proposal(proposal_id, profile_id, accept): _todo(3)
+def run_matching(comp_id): _todo(3)
+def get_notifications(profile_id, category=None): _todo(3)
+def mark_read(notification_id): _todo(3)
+def mark_all_read(profile_id): _todo(3)
+def get_schedule(registration_id=None, comp_id=None): _todo(4)
+def list_results(profile_id, comp_id): _todo(5)
+def get_round_results(profile_id, event_id): _todo(5)
+def get_chart_points(profile_id, style, level, dance): _todo(5)
+def get_placement_table(profile_id, style, level, dance): _todo(5)
+def list_recent_comps(profile_id): _todo(5)
+def claim_registration(profile_id, registration_id, code): _todo(5)
+# Organizer wizard
+def create_comp(basics): _todo(6)
+def save_style_level_matrix(comp_id, matrix): _todo(6)
+def save_schedule(comp_id, schedule): _todo(6)
+def save_judges_rules(comp_id, judges, sections): _todo(6)
+def publish_comp(comp_id): _todo(6)
+# Demo Control
+def reset_demo(): _todo(4)
+def start_next_heat(comp_id): _todo(4)
+def add_delay(comp_id, ring_id, minutes): _todo(4)
+def post_callbacks(comp_id): _todo(5)
+def post_finals(comp_id): _todo(5)
+def send_announcement(comp_id, text): _todo(4)
+def simulate_results_late(comp_id): _todo(4)
+
+
+def dumps(obj) -> str:
+    return json.dumps(obj, separators=(",", ":"))
