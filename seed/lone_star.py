@@ -1,0 +1,128 @@
+"""Stage A state for the live comp (Lone Star): other dancers are already registered and
+paid with entries; Maya is not registered yet. Uses core.registration so seeded rows
+follow the same rules as the app (eligibility, numbering, pricing).
+
+Targets (PROJECT-NOTES section 6):
+- Alex Rivera (UT Austin, Lead) registered, back number 214, free for Maya's Latin/Smooth/Rhythm.
+- Jordan Lee (Rice, Lead) registered, in the TBA pool for Silver Smooth Waltz.
+- 14 other couples in Silver Latin Cha Cha, so the field is 15 once Maya and Alex enter.
+"""
+from __future__ import annotations
+
+import json
+import random
+
+from core import registration as reg
+
+CORE_STYLES = ["Latin", "Smooth", "Rhythm", "Standard"]
+LEVEL_WEIGHTS = {"Newcomer": 18, "Bronze": 30, "Silver": 25, "Gold": 17, "Open": 10}
+MAYA_LEVELS = {"Latin": "Silver", "Smooth": "Silver", "Rhythm": "Bronze", "Standard": "Silver"}
+ALEX_LEVELS = {"Latin": "Silver", "Smooth": "Silver", "Rhythm": "Bronze", "Standard": "Silver"}
+JORDAN_LEVELS = {"Latin": "Bronze", "Smooth": "Silver"}
+SILVER_CHA_CHA_OTHERS = 14
+
+
+def _random_levels(rnd: random.Random, k: int | None = None) -> dict:
+    styles = rnd.sample(CORE_STYLES, k or rnd.randint(2, 4))
+    return {s: rnd.choices(list(LEVEL_WEIGHTS), weights=list(LEVEL_WEIGHTS.values()))[0] for s in styles}
+
+
+def set_default_levels(conn, rnd: random.Random, ids: dict) -> None:
+    """Every dancer gets default levels (Register step 1 prefill)."""
+    for (pid,) in conn.execute("SELECT profile_id FROM dancer_profiles WHERE is_organizer=0").fetchall():
+        levels = {ids["maya"]: MAYA_LEVELS, ids["alex"]: ALEX_LEVELS, ids["jordan"]: JORDAN_LEVELS}.get(pid)
+        conn.execute("UPDATE dancer_profiles SET default_levels_json=? WHERE profile_id=?",
+                     (json.dumps(levels or _random_levels(rnd)), pid))
+
+
+def _pair_couples(conn, rnd: random.Random, exclude: set[int]) -> list[tuple[int, int]]:
+    """(lead, follow) couples, mostly same school, from dancers not in `exclude`."""
+    rows = conn.execute(
+        "SELECT profile_id, school_id, role_pref FROM dancer_profiles WHERE is_organizer=0 ORDER BY profile_id"
+    ).fetchall()
+    by_school: dict[int, dict[str, list[int]]] = {}
+    for pid, school, role in rows:
+        if pid in exclude:
+            continue
+        by_school.setdefault(school, {"lead": [], "follow": [], "both": []})[role].append(pid)
+    couples, spare_leads, spare_follows = [], [], []
+    for pools in by_school.values():
+        leads, follows, both = pools["lead"][:], pools["follow"][:], pools["both"][:]
+        rnd.shuffle(leads), rnd.shuffle(follows)
+        while both:  # 'both' dancers fill the short side
+            (leads if len(leads) < len(follows) else follows).append(both.pop())
+        while leads and follows:
+            couples.append((leads.pop(), follows.pop()))
+        spare_leads += leads
+        spare_follows += follows
+    rnd.shuffle(spare_leads), rnd.shuffle(spare_follows)
+    while spare_leads and spare_follows:  # a few cross-school couples
+        couples.append((spare_leads.pop(), spare_follows.pop()))
+    return couples
+
+
+def _register_paid(conn, pid: int, comp_id: int, role: str, levels: dict) -> str:
+    rid = reg.register(conn, pid, comp_id, role, "Collegiate", levels, check_open=False)
+    conn.execute("UPDATE dancer_profiles SET default_levels_json=? WHERE profile_id=?", (json.dumps(levels), pid))
+    return rid
+
+
+def seed_lone_star(conn, rnd: random.Random, ids: dict) -> dict:
+    comp_id = ids["lone_star"]
+    out = {}
+
+    # Alex first so he can take back number 214.
+    alex_rid = _register_paid(conn, ids["alex"], comp_id, "lead", ALEX_LEVELS)
+    conn.execute("UPDATE registrations SET back_number=214 WHERE registration_id=?", (alex_rid,))
+    jordan_rid = _register_paid(conn, ids["jordan"], comp_id, "lead", JORDAN_LEVELS)
+    out.update(alex_rid=alex_rid, jordan_rid=jordan_rid)
+
+    couples = _pair_couples(conn, rnd, exclude={ids["maya"], ids["alex"], ids["jordan"]})
+    couples = couples[:42]
+    regs: dict[int, str] = {}
+    for i, (lead, follow) in enumerate(couples):
+        levels = _random_levels(rnd)
+        if i < SILVER_CHA_CHA_OTHERS:
+            levels["Latin"] = "Silver"
+        elif levels.get("Latin") == "Silver":
+            levels["Latin"] = rnd.choice(["Bronze", "Gold"])
+        lrid = _register_paid(conn, lead, comp_id, "lead", levels)
+        frid = _register_paid(conn, follow, comp_id, "follow", levels)
+        regs[lead], regs[follow] = lrid, frid
+        for group in reg.list_events(conn, comp_id, lrid):
+            for row in group["rows"]:
+                must = i < SILVER_CHA_CHA_OTHERS and group["style"] == "Latin" and row["dance"] in ("Cha Cha", "Rumba")
+                if must or rnd.random() < 0.6:
+                    reg.add_entry(conn, lrid, row["event_id"], "partner", frid, role="lead", notify_partner=False)
+
+    # Alex dances some Silver Standard with a UT Austin follow; Latin/Smooth/Rhythm stay open for Maya.
+    ut_follow = conn.execute(
+        "SELECT r.registration_id FROM registrations r JOIN dancer_profiles d USING(profile_id) "
+        "JOIN schools s ON s.school_id = d.school_id WHERE r.comp_id=? AND r.role='follow' AND s.name='UT Austin' "
+        "AND d.profile_id != ? ORDER BY d.profile_id LIMIT 1", (comp_id, ids["maya"])).fetchone()
+    if ut_follow:
+        conn.execute("UPDATE registrations SET levels_json=json_set(levels_json, '$.Standard', 'Silver') "
+                     "WHERE registration_id=?", (ut_follow[0],))
+        for group in reg.list_events(conn, comp_id, alex_rid):
+            if group["style"] == "Standard":
+                for row in group["rows"][:2]:
+                    try:
+                        reg.add_entry(conn, alex_rid, row["event_id"], "partner", ut_follow[0], role="lead",
+                                      notify_partner=False)
+                    except reg.EntryError:
+                        pass
+
+    # Jordan Lee waits in the TBA pool for Silver Smooth Waltz (matched in phase 3).
+    for group in reg.list_events(conn, comp_id, jordan_rid):
+        if group["style"] == "Smooth":
+            waltz = next(r for r in group["rows"] if r["dance"] == "Waltz")
+            out["silver_smooth_waltz"] = waltz["event_id"]
+            reg.add_entry(conn, jordan_rid, waltz["event_id"], "tba", role="lead")
+
+    # Everyone seeded here has paid (test mode).
+    for rid in [alex_rid, jordan_rid, *regs.values()]:
+        reg.pay(conn, rid)
+    # Seeded confirmations are background noise; keep them read so the inbox demo stays clean.
+    conn.execute("UPDATE notifications SET read_at=created_at")
+    out["registered"] = len(regs) + 2
+    return out

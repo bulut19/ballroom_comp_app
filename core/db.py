@@ -375,11 +375,6 @@ def _todo(phase: int):
     raise NotImplementedError(f"Implemented in phase {phase}")
 
 
-def register(profile_id, comp_id, role, age_division, levels): _todo(2)
-def list_events(comp_id, registration_id): _todo(2)
-def add_entry(registration_id, event_id, mode, partner_reg_id=None, role=None): _todo(2)
-def price_order(registration_id): _todo(2)
-def pay(registration_id): _todo(2)
 def get_entries(registration_id): _todo(3)
 def get_proposals(profile_id): _todo(3)
 def respond_to_proposal(proposal_id, profile_id, accept): _todo(3)
@@ -408,6 +403,115 @@ def post_callbacks(comp_id): _todo(5)
 def post_finals(comp_id): _todo(5)
 def send_announcement(comp_id, text): _todo(4)
 def simulate_results_late(comp_id): _todo(4)
+
+
+# ---------------------------------------------------------------------------
+# Registration, sign-up, payment (logic in core.registration)
+# ---------------------------------------------------------------------------
+from core import registration as _reg  # noqa: E402
+
+EntryError = _reg.EntryError
+
+
+def register(profile_id, comp_id, role, age_division, levels) -> str:
+    """Step 1: creates (or updates) a pending registration; returns the registration ID."""
+    with tx() as conn:
+        return _reg.register(conn, profile_id, comp_id, role, age_division, levels)
+
+
+def get_registration(registration_id) -> dict | None:
+    conn = connect()
+    try:
+        return _reg.get_registration(conn, registration_id)
+    finally:
+        conn.close()
+
+
+def get_registration_for(profile_id, comp_id) -> dict | None:
+    conn = connect()
+    try:
+        return _reg.registration_for(conn, profile_id, comp_id)
+    finally:
+        conn.close()
+
+
+def list_events(comp_id, registration_id) -> list[dict]:
+    conn = connect()
+    try:
+        return _reg.list_events(conn, comp_id, registration_id)
+    finally:
+        conn.close()
+
+
+def add_entry(registration_id, event_id, mode, partner_reg_id=None, role=None) -> int:
+    with tx() as conn:
+        return _reg.add_entry(conn, registration_id, event_id, mode, partner_reg_id, role)
+
+
+def set_dance(registration_id, couples_event_id, mode, partner_profile_id=None, role=None) -> None:
+    """Sign-up row, couples part: partner / tba, or None to remove it."""
+    with tx() as conn:
+        _reg.set_dance(conn, registration_id, couples_event_id, mode, partner_profile_id, role)
+
+
+def set_solo(registration_id, couples_event_id, solo_event_id, role=None) -> None:
+    """Sign-up row, Solo Proficiency part: the solo event id, or None to remove it."""
+    with tx() as conn:
+        _reg.set_solo(conn, registration_id, couples_event_id, solo_event_id, role)
+
+
+def comp_levels_for(comp_id, style) -> list[str]:
+    """Levels the comp offers in one style (Register step 1 dropdowns)."""
+    conn = connect()
+    try:
+        return [r[0] for r in conn.execute(
+            "SELECT l.name FROM comp_levels cl JOIN levels l USING(level_id) JOIN styles s USING(style_id) "
+            "WHERE cl.comp_id=? AND s.name=? ORDER BY l.level_rank", (comp_id, style))]
+    finally:
+        conn.close()
+
+
+def entries_by_dance(registration_id) -> dict:
+    conn = connect()
+    try:
+        return _reg.entries_by_dance(conn, registration_id)
+    finally:
+        conn.close()
+
+
+def price_order(registration_id) -> dict:
+    conn = connect()
+    try:
+        return _reg.price_order(conn, registration_id)
+    finally:
+        conn.close()
+
+
+def pay(registration_id) -> dict:
+    """Simulated TEST MODE payment of the amount due."""
+    with tx() as conn:
+        return _reg.pay(conn, registration_id)
+
+
+def get_order(order_id) -> dict | None:
+    conn = connect()
+    try:
+        return _reg.get_order(conn, order_id)
+    finally:
+        conn.close()
+
+
+def list_comp_events(comp_id) -> list[dict]:
+    """Comp Info > Events tab: couples events grouped by style and level."""
+    conn = connect()
+    try:
+        return _rows(conn.execute(
+            "SELECT s.name AS style, l.name AS level, l.level_rank, group_concat(d.name, ', ') AS dances, "
+            "COUNT(*) AS n FROM (SELECT * FROM events WHERE comp_id=? AND is_solo_proficiency=0 ORDER BY dance_id) e "
+            "JOIN styles s USING(style_id) JOIN levels l USING(level_id) JOIN dances d USING(dance_id) "
+            "GROUP BY s.style_id, l.level_id ORDER BY s.sort_order, l.level_rank", (comp_id,)))
+    finally:
+        conn.close()
 
 
 def dumps(obj) -> str:

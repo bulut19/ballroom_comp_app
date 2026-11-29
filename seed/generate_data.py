@@ -2,9 +2,9 @@
 
     python -m seed.generate_data
 
-Phase 1 (v1): reference data, schools, dancers, competitions with per-comp config,
-rings, events, info pages, judges, demo state. Every date is computed from today.
-Later phases add registrations, entries, schedule, results.
+Reference data, schools, dancers, competitions with per-comp config, rings, events,
+info pages, judges, Lone Star stage-A registrations and entries, demo state.
+Every date is computed from today. Later phases add schedule and results.
 """
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import random
 from datetime import date, datetime, time, timedelta
 
 from core import clock, db
+from seed import lone_star as lone_star_seed
 from seed.names import FIRST_NAMES, JUDGE_NAMES, LAST_NAMES, SCHOOLS
 
 RNG_SEED = 286
@@ -285,6 +286,10 @@ def build(path=None, today: date | None = None) -> dict:
                 conn.execute("INSERT INTO judges(comp_id, label, full_name, source_id) VALUES (?,?,?,?)",
                              (comp_id, f"J{j + 1}", name, f"JDG-{comp_id}-{j + 1}"))
 
+        # ---- stage A for the live comp: other dancers registered, Maya not yet ----
+        lone_star_seed.set_default_levels(conn, rnd, ids)
+        ids.update(lone_star_seed.seed_lone_star(conn, rnd, ids))
+
         # ---- demo state ----
         lone_star = ids["lone_star"]
         ls_start = conn.execute("SELECT start_date FROM competitions WHERE comp_id=?", (lone_star,)).fetchone()[0]
@@ -307,7 +312,8 @@ def main():
     conn = db.connect()
     try:
         counts = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
-                  for t in ("schools", "dancer_profiles", "competitions", "events", "judges")}
+                  for t in ("schools", "dancer_profiles", "competitions", "events", "judges",
+                            "registrations", "entries", "tba_pool", "orders")}
     finally:
         conn.close()
     print(f"Built {db.db_path()}")

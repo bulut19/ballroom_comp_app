@@ -21,12 +21,15 @@ Re-run the seed command any time to reset the database. Tests: `python -m pytest
 
 ## Layout
 
-- `core/`: schema, data-access contract (`db.py`), simulated clock, profile stats
+- `core/`: schema, data-access contract (`db.py`), simulated clock, registration rules, notifications, profile stats
 - `seed/`: fake data generator
 - `app/`: Streamlit entry (`Home.py`), router, theme and components (`ui/`), one module per screen (`views/`)
 - `tests/`: pytest
 
 ## Status
 
-Phase 1 (foundation) done: theme, router, bottom nav, persona picker, Home, Find Competitions.
+- Phase 1 (foundation): theme, router, bottom nav, persona picker, Home, Find Competitions.
+- Phase 2 (register and sign up): Competition Info, Register & Pay four-step flow (Registration,
+  Events, Review & Pay, Confirm with a test-mode receipt), partner lookup by account code,
+  TBA pool entries, Solo Proficiency as separate events.
 Later phases are listed in `docs/BUILD_PLAN.md` section 8.

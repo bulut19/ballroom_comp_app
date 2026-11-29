@@ -165,3 +165,61 @@ def bottom_nav(items: list[tuple[str, str, str]], active: str, on_click: Callabl
             with col:
                 st.button(label, key=f"nav_{target}", icon=f":material/{mat}:", on_click=on_click, args=(target,),
                           type="primary" if target == active else "secondary", width="stretch")
+
+
+# ---------------------------------------------------------------------------
+# Registration flow pieces (screens 04, 05, Review & Pay, Confirm)
+# ---------------------------------------------------------------------------
+
+STEP_LABELS = ["Registration", "Events", "Review & Pay", "Confirm"]
+
+
+def step_bar(current: int) -> str:
+    """Four-step indicator shared by 04, 05, Review & Pay and Confirm."""
+    cells = []
+    for i, label in enumerate(STEP_LABELS, 1):
+        cls = "current" if i == current else ("complete" if i < current else "")
+        inner = icon("check") if i < current else str(i)
+        cells.append(f'<div class="step {cls}"><div class="bubble">{inner}</div><small>{e(label)}</small></div>')
+    return f'<div class="steps">{"".join(cells)}</div>'
+
+
+def back_header(title: str, on_back: Callable, key: str) -> None:
+    """Page header with a back chevron (design .pagehead with .back)."""
+    with st.container(key=f"backhead_{key}"):
+        c1, c2 = st.columns([1, 9], vertical_alignment="center")
+        with c1:
+            st.button("Back", key=f"back_{key}", icon=":material/arrow_back_ios_new:", on_click=on_back)
+        with c2:
+            html(pagehead(title))
+
+
+def money(x: float) -> str:
+    return f"${x:,.2f}"
+
+
+def fee_line(label: str, amount: str, ico: str | None = "receipt") -> str:
+    i = icon(ico) if ico else ""
+    return f'<div class="fee-line">{i}<span>{e(label)}</span><strong>{e(amount)}</strong></div>'
+
+
+def listrow(title: str, sub: str = "", right: str = "", chevron: bool = False) -> str:
+    chev = icon("chevron") if chevron else ""
+    return (f'<div class="listrow"><div class="rowmain"><b>{e(title)}</b><small>{e(sub)}</small></div>'
+            f'{right}{chev}</div>')
+
+
+def warning_bar(text: str) -> str:
+    return f'<div class="warning-bar">{icon("warning")}<span>{e(text)}</span></div>'
+
+
+def status_pill(status: str, paid: bool = True) -> str:
+    """Entry status chip: green confirmed, amber pending, lavender TBA."""
+    if not paid:
+        return pill("Unpaid", "amber")
+    return {
+        "confirmed": pill("Confirmed", "positive"),
+        "pending_partner": pill("Partner unpaid", "amber"),
+        "tba": pill("TBA pending", "amber"),
+        "scratched": pill("Scratched"),
+    }.get(status, pill(status))

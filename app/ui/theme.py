@@ -186,6 +186,87 @@ label, .stCheckbox label p, .stToggle label p { color: #c6b6ce !important; font-
 .hero-name { font-size: 23px; line-height: 1.06; letter-spacing: -.8px; margin: 9px 0 10px; font-weight: 800; }
 """
 
+STREAMLIT_CSS += """
+[data-testid="stMarkdownContainer"] p.body-copy { font-size: 12px !important; line-height: 1.4; }
+[data-testid="stMarkdownContainer"] .note { font-size: 9.4px; }
+
+/* ---------- back header ---------- */
+[class*="st-key-backhead_"] [data-testid="stHorizontalBlock"] { align-items: center; }
+[class*="st-key-backhead_"] button {
+  background: transparent !important; border: 0 !important; min-height: 30px !important; padding: 0 !important;
+  width: 30px; color: #fff9ff !important;
+}
+[class*="st-key-backhead_"] button [data-testid="stMarkdownContainer"] { display: none; }
+[class*="st-key-backhead_"] button [data-testid="stIconMaterial"] { font-size: 20px; }
+
+/* ---------- panels of form rows (design .panel / .formrow) ---------- */
+[class*="st-key-panel_"] {
+  background: #33233b; border: 1px solid #65496c; border-radius: 15px; padding: 6px 12px; gap: 0 !important;
+}
+[class*="st-key-panel_"] > [data-testid="stLayoutWrapper"], [class*="st-key-panel_"] > div { border-bottom: 1px solid #604965; }
+[class*="st-key-panel_"] > div:last-child { border-bottom: 0; }
+[class*="st-key-panel_"] [data-testid="stHorizontalBlock"] { align-items: center; min-height: 44px; }
+.formlabel { font-size: 11.5px; font-weight: 700; }
+.formvalue { font-size: 11px; color: #f4eafa; text-align: right; }
+.formvalue .ok { color: #a4e8b6; }
+[class*="st-key-panel_"] [data-baseweb="select"] > div { min-height: 32px !important; font-size: 11.5px; background: #3b2a44 !important; }
+[class*="st-key-panel_"] [class*="st-key-seg_"] { padding: 2px; }
+[class*="st-key-panel_"] [class*="st-key-seg_"] button { min-height: 26px !important; height: 26px; }
+
+/* ---------- dance rows on Sign Up (design .dance-entry) ---------- */
+[class*="st-key-dance_"], [class*="st-key-dancein_"] {
+  background: #34233e; border: 1px solid #60496b; border-radius: 12px; padding: 9px 11px 10px; gap: 4px !important;
+}
+[class*="st-key-dancein_"] { border-color: #b579d0; }
+[class*="st-key-dance"] .stCheckbox label p, [class*="st-key-dance"] .stCheckbox label div { font-size: 13px !important; font-weight: 700 !important; color: #fff9ff !important; }
+[class*="st-key-dance"] .price { text-align: right; font-size: 11px !important; color: #d0bdd9; }
+[data-testid="stButtonGroup"] button[data-variant="pills"] {
+  padding: 4px 9px !important; min-height: 24px !important; height: 24px; border-radius: 30px !important;
+  background: #4a394f !important; color: #f6e8fa !important; border: 0 !important;
+}
+[data-testid="stButtonGroup"] button[data-variant="pills"] p { font-size: 9.5px !important; font-weight: 650 !important; }
+[data-testid="stButtonGroup"] button[data-variant="pills"][data-selected="true"] {
+  background: #e1a8f9 !important; color: #2f1439 !important;
+}
+[data-testid="stButtonGroup"] [role="radiogroup"], [data-testid="stButtonGroup"] [role="toolbar"] { gap: 5px; }
+.partnerline { gap: 4px; }
+.partnerline .ico { width: 13px; height: 13px; }
+
+/* ---------- partner picker ---------- */
+[class*="st-key-partnerpick_"] {
+  background: #2f2137; border: 1px solid #5d4466; border-radius: 13px; padding: 9px 10px; gap: 6px !important;
+}
+[class*="st-key-partnerpick_"] .stButton button { min-height: 30px; font-size: 11px; justify-content: flex-start; }
+.pick-title { font-size: 10px; letter-spacing: .6px; text-transform: uppercase; color: #e9b9ff; font-weight: 800; }
+
+/* ---------- link-style button ---------- */
+[class*="st-key-link_"] button {
+  background: transparent !important; border: 0 !important; color: #e2a9fb !important; min-height: 22px !important;
+  padding: 0 !important; font-size: 11px !important; font-weight: 600 !important;
+}
+[class*="st-key-link_"] { display: flex; justify-content: flex-end; }
+
+/* ---------- comp info hero with overlay buttons ---------- */
+[class*="st-key-photo_"] { position: relative; margin: -18px -17px 0; gap: 0 !important; }
+[class*="st-key-photo_"] .detail-photo { margin: 0; border-radius: 0 0 20px 20px; }
+[class*="st-key-bk_"] {
+  position: absolute !important; top: 6px; left: 8px; width: 36px !important; height: 36px; z-index: 4; margin: 0 !important;
+}
+[class*="st-key-bk_"] button { width: 36px !important; height: 36px !important; min-height: 0 !important; padding: 0 !important; opacity: 0; }
+.top-actions .ico { width: 20px; height: 20px; }
+
+/* ---------- receipt ---------- */
+.receipt { background: #33233b; border: 1px solid #65496c; border-radius: 15px; padding: 12px 13px; }
+.receipt .rrow { display: flex; justify-content: space-between; font-size: 11px; padding: 5px 0; border-bottom: 1px solid #4f3a57; gap: 10px; }
+.receipt .rrow:last-child { border-bottom: 0; }
+.receipt .rrow span { color: #c7b6cf; }
+.receipt .rrow b { text-align: right; }
+.receipt .rtotal { font-size: 14px; }
+.okcard { background: linear-gradient(115deg, #2f4c3a, #263a30); border: 1px solid #528568; border-radius: 18px; padding: 16px; }
+.okcard h2 { margin: 8px 0 4px; font-size: 22px; }
+.okcard p { margin: 0; font-size: 11px; color: #c3eed1; }
+"""
+
 
 def inject() -> None:
     """Inject all CSS. Call once per run, before rendering any view."""
