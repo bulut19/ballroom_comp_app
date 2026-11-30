@@ -234,6 +234,14 @@ def get_comp(comp_id: int) -> dict | None:
         conn.close()
 
 
+def event_exists(event_id: int) -> bool:
+    conn = connect()
+    try:
+        return conn.execute("SELECT 1 FROM events WHERE event_id=?", (event_id,)).fetchone() is not None
+    finally:
+        conn.close()
+
+
 def comp_filter_options() -> dict:
     """Values for the directory filter chips, from data (not hard-coded)."""
     conn = connect()

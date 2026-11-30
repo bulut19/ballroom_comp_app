@@ -1,66 +1,129 @@
 # Collegiate Ballroom Comp App (OM286 MVP)
 
-A competitor-facing layer on top of O2CM and Ballroom Comp Express for college ballroom
-competitions. Python + Streamlit + SQLite with seeded **fake** data. Payments, live heat
-timing and source data are simulated and labeled as such.
+A competitor-facing layer on top of **O2CM** and **Ballroom Comp Express (BCE)** for college
+ballroom competitions. Dancers find and register for comps, sign up for events (named partner,
+Solo Proficiency, or cross-school TBA), follow a live schedule with confidence-labeled delay
+alerts, see round and final results with per-judge marks, and track progress on a profile.
+O2CM/BCE stay the source of truth for scoring and running comps.
 
-Read `PROJECT-NOTES.md` first. Product spec: `docs/SPEC.md`. Build plan: `docs/BUILD_PLAN.md`.
+Built with **Python + Streamlit + SQLite** and **fake seeded data**. Everything simulated is
+labeled in the app (TEST MODE, Mock live status, Demo source).
+
+Read `PROJECT-NOTES.md` first. Spec: `docs/SPEC.md`. Build plan: `docs/BUILD_PLAN.md`.
 Visual design: `docs/design/`.
 
-## Run
+## Install and run
+
+Python 3.11+ (tested on 3.13).
 
 ```bash
+python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-python -m seed.generate_data      # builds data/ballroom.db (all dates relative to today)
-streamlit run app/Home.py         # competitor window: http://localhost:8501
+python -m seed.generate_data      # builds data/ballroom.db; every date is relative to today
+streamlit run app/Home.py
 ```
 
-Open a second window at `http://localhost:8501/?view=organizer` for the Organizer Console.
+Open **two browser windows** (they are separate sessions on one database):
 
-Re-run the seed command any time to reset the database. Tests: `python -m pytest`.
+| Window | URL | Who |
+|---|---|---|
+| Competitor | `http://localhost:8501` | Maya Chen by default; switch with **Demo · Log in as** on Home |
+| Organizer | `http://localhost:8501/?view=organizer` | Organizer Console: **Live Demo** (Demo Control) and **Setup** (wizard) |
 
-## Layout
+Reset at any time with **Reset Demo Scenario** in Demo Control, or by re-running the seed command.
+Tests: `python -m pytest` (54 tests, about 20 seconds).
 
-- `core/`: schema, data-access contract (`db.py`), simulated clock, registration, TBA matching, schedule,
-  delay engine, demo stages, results shaping, profile stats, claims, `adapters/`
-- `seed/`: fake data generator
-- `app/`: Streamlit entry (`Home.py`), router, theme and components (`ui/`), one module per screen (`views/`)
-- `tests/`: pytest
+## Demo script (5 to 7 minutes)
 
-## Status
+Start from **Reset Demo Scenario** (stage A). Competitor window as Maya; organizer window on Live Demo.
 
-- Phase 1 (foundation): theme, router, bottom nav, persona picker, Home, Find Competitions.
-- Phase 2 (register and sign up): Competition Info, Register & Pay four-step flow (Registration,
-  Events, Review & Pay, Confirm with a test-mode receipt), partner lookup by account code,
-  TBA pool entries, Solo Proficiency as separate events.
-- Phase 3 (TBA and entries): cross-school TBA matching with proposals, accept/decline, expiry,
-  waitlist; My Events (entries, TBA Matching, Requests); Notifications inbox with preferences;
-  live toasts; Demo Control with Run TBA Matching and Reset Demo Scenario.
-- Phase 4 (live comp day): auto-drafted heat schedule (2 floors, lunch, no dancer clashes),
-  delay engine with Confirmed / Likely / Scheduled tiers, ETAs where breaks absorb delay,
-  on-deck and 10+ minute delay alerts, My Schedule with live refresh, Demo Control actions
-  (Start Next Heat, Add 12-min Delay, Send Announcement, Simulate results posted late).
-- Phase 5 (results and profile): mock tabulator + adapter, Results list, Round & Final Results
-  (per-judge recalls, BCE callback sheets, final scoresheet, About Scoring), My Profile with
-  finishing-place chart (no percentile), placement table, recent competitions, claim past results.
-- Phase 6 (organizer wizard and polish): Setup Wizard (basics, styles x levels x dances matrix with
-  templates and copy-from-comp, rings and day plan with auto-draft, judges and rules, preview and
-  publish to the directory), create account with school verified by email domain, end-to-end test.
+1. **Find and register (competitor).** Explore -> Find Competitions -> *Lone Star Collegiate Classic*
+   -> **Register for Competition**. Step 1 shows Maya's school (verified) and levels
+   (Latin Silver, Smooth Silver, Rhythm Bronze, Standard Silver); **Continue** creates a pending
+   registration with an ID.
+2. **Sign up (competitor).** Latin tab: search partner **AR-3307** (Alex Rivera), check **Cha Cha**
+   and **Rumba**. Add **Solo\*** on Jive (a separate Solo Proficiency event). Smooth tab: pick **TBA**
+   on **Waltz** and check it. **Continue to Review & Pay** -> **Pay (test mode)** -> receipt.
+3. **TBA match (organizer -> competitor).** Demo Control: **Run TBA Matching**. Within ~3 seconds
+   Maya's window toasts the proposal: *Jordan Lee, Rice University, ACCEPTED* (the matcher skipped
+   same-school pairs). My Events -> **Accept Match**. Both dancers get a "matched" notification.
+4. **Live day (organizer -> competitor).** **Start Next Heat** (publishes the heat list, comp day
+   starts on a simulated clock, Heat 46 on Floor A), then **Add 12-min Delay**. Maya's Schedule:
+   *11:18 AM estimated, Heat 47 Silver Latin Cha Cha, Originally 11:06, +12 MIN CONFIRMED*, plus
+   the delay and on-deck alerts. Optional: **Simulate results posted late** twice to show Floor B
+   move from *Scheduled, not live* to *Likely*.
+5. **Results (organizer -> competitor).** **Post Callbacks**, then **Post Finals**. Results tab:
+   Cha Cha *Final, 3rd of 6*; tap it: quarterfinal 5 of 7 recalls, semifinal 6 of 7, final marks
+   J1-J7 = 3, 2, 4, 3, 2, 3, 3; tap a round for the BCE callback sheet; Final Scores tab.
+6. **Profile (competitor).** Season counters, **Season Progress** for Latin / Silver / Cha Cha
+   (*5th of 9, 4th of 11, 3rd of 15*, 1st at top, no percentile), the **Placements by Competition**
+   table, recent competitions. Optional: **Claim Past Results** with the last-season registration
+   ID `SBC-0001` (the TEST MODE code is shown on screen).
+7. **Setup Wizard (organizer).** Setup -> **+ New competition**: basics -> styles x levels x dances
+   matrix (template, toggle Night Club, adjust chips) -> rings and day plan -> judges and rules ->
+   **Publish to directory**. The comp appears in Find Competitions.
+8. **Slide:** the adapter layer (below) and how real O2CM/BCE data would replace the mock.
+
+Notes for the presenter:
+- If Maya skips sign-up, **Start Next Heat** gives her the canonical entries (Cha Cha, Rumba and
+  Foxtrot with Alex, Waltz TBA, test-mode payment) and says so, so later screens still agree.
+- Counters on Home and Profile are computed. With the canonical entries the season ends at
+  4 comps, 18 events, 3 finals, 1 podium. Each extra entry from step 2 (like the Jive solo) adds an
+  event; the solo is a morning straight final, so it also adds a final once results post.
+- If the TBA match is not accepted, Heat 61 shows *Pending partner* and the Waltz has no result.
+
+## Real vs simulated
+
+| Area | In this demo | In a real build |
+|---|---|---|
+| Competitions, dancers, judges | Fake seeded data (fictional names, `.example` email domains) | O2CM/BCE export or partnership feed, plus the app's own accounts |
+| Login | "Log in as" persona picker; create account verifies school by email domain | Real authentication and email verification |
+| Payment | **TEST MODE**: no card collected, simulated receipt | Payment provider |
+| Heat timing | **Mock live status** on a simulated clock driven by Demo Control | Organizer/volunteer taps, later platform live data |
+| Delay confidence | Real logic: Confirmed (floor signal), Likely (results late twice), Scheduled (not live) | Same logic on real signals |
+| TBA matching | Real logic (cross-school hard rule, both accept, decline/timeout back to pool); demo auto-accepts for everyone except Maya | Same, without auto-accept |
+| Results | **Demo source**: mock tabulator writes an O2CM-style export; MockAdapter imports it | Real O2CM/BCE adapter, same canonical tables |
+| Official places | Published by the (mock) tabulator; the app never averages marks | Published by the platform |
+| Notifications | In-app inbox and toasts | Native push (future app) |
+| Claim past results | Registration ID + simulated one-time code shown on screen | Code sent by email |
+
+## Data source (adapter boundary)
+
+Pages read only through `core/db.py`, which reads canonical tables. Results enter through
+`core/adapters/mock.py`: a mock tabulator writes an O2CM-style export into `mock_source_*` tables,
+and `MockAdapter` maps it into canonical rounds, judges, callback marks, final marks and results by
+comp code, event title, round title, couple number and judge number (never by name). A real O2CM/BCE
+adapter replaces only the mock half (`core/adapters/base.py` defines the interface and capability flags).
 
 ## Demo stages
 
 - **A, pre-comp** (real clock): registration open, heat list not published.
-- **B, comp day** (simulated clock): first *Start Next Heat* publishes the heat list and starts the
-  day at Heat 45 (10:52, Floor A); each press ends the heat on the floor and starts the next.
-- Demo school emails use the reserved `.example` domain (e.g. `you@utexas.example`).
-- **C, results posted**: *Post Callbacks* runs Floor A to the afternoon finals and posts every danced
-  callback round; *Post Finals* runs through the Silver Latin Cha Cha final and posts everything
-  danced so far (rounds not yet danced stay unposted).
+- **B, comp day** (simulated clock): the first **Start Next Heat** publishes the heat list and starts at
+  Heat 45 (10:52, Floor A); each press ends the heat on the floor and starts the next (organizer taps).
+- **C, results posted**: **Post Callbacks** runs Floor A to the afternoon finals and posts every danced
+  callback round; **Post Finals** runs through the Silver Latin Cha Cha final and posts everything danced
+  so far. Rounds not yet danced stay unposted.
 
-## Data source (adapter boundary)
+## Project layout
 
-Results enter through `core/adapters/mock.py`. A mock tabulator writes an O2CM-style export into
-`mock_source_*` tables; `MockAdapter` maps it into the canonical tables by comp code, event title,
-round title, couple number and judge number (never by name). Pages only read canonical data via
-`core/db.py`. A real O2CM/BCE adapter would replace the mock half only.
-Later phases are listed in `docs/BUILD_PLAN.md` section 8.
+```
+app/        Streamlit entry (Home.py), router, ui/ (theme, components, icons, design.css), views/ (one per screen)
+core/       schema.sql, db.py (the contract pages call), clock, registration, matching, schedule, delay,
+            demo (stages + Demo Control), results, profile_stats, claims, wizard, accounts, notify, adapters/
+seed/       generate_data.py (reference data, comps, people), lone_star.py (live comp), history.py (past results), names.py
+tests/      pytest: seed, registration, matching, delay, results, profile stats, wizard, end-to-end flow
+docs/       SPEC.md, BUILD_PLAN.md, CLAUDE_CODE_PROMPTS.md, design/ (12 screens, style.css, assets)
+```
+
+## Screens
+
+01 Home, 02 Find Competitions, 03 Competition Info, 04 Register & Pay, 05 Sign Up for Events,
+Review & Pay, Confirm, 06 My Events & TBA, 07 My Schedule, 08 Results, 09 Round & Final Results,
+10 My Profile, 11 Notifications, 12 Organizer Console (Demo Control and Setup Wizard), plus
+Create Account. Screens without a mockup reuse the design's components and tokens.
+
+## Not built (out of MVP scope or cut order)
+
+A/B experiments (first in the cut order), native push, real O2CM/BCE adapters, real payments,
+skating-system tabulation inside the app, team/captain features, non-official events (shown as
+information only), the O2CM-style results layout.

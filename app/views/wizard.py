@@ -301,6 +301,8 @@ def render() -> None:
         router.nav_to("demo_control")
         st.rerun()
 
+    if st.session_state.get("wz_comp") and not db.get_comp(st.session_state.wz_comp):  # gone after a reset
+        st.session_state.wz_comp, st.session_state.wz_step = None, 1
     drafts = db.wizard_drafts()
     options = [None] + [d["comp_id"] for d in drafts]
     if st.session_state.get("wz_comp") and st.session_state.wz_comp not in options:
