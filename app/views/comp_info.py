@@ -79,7 +79,7 @@ def _overview(comp: dict) -> None:
                toggle, label=sec["title"])
         if is_open:
             ui.html(f'<p class="body-copy" style="margin:0 4px 6px">{ui.e(body)}</p>')
-    fees = (f"Registration {ui.money(comp['registration_fee'])} · {ui.money(comp['event_fee'])} per event per dancer"
+    fees = (f"Registration {ui.money(comp['registration_fee'])} flat · enter as many events as you like"
             f" · each dancer pays for themselves")
     ui.html(ui.note(fees))
 

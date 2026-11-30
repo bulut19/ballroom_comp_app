@@ -206,7 +206,7 @@ def _dance_row(reg, style, row, entries) -> None:
         st.session_state[mode_key] = draft or ["With Partner"]
     previous = list(st.session_state[mode_key])
     n = len(_labels(row_entries))
-    price = ui.money(row["fee"] * max(n, 1)).replace(".00", "")
+    price = "Included"
 
     with st.container(key=f"dance{'in' if entered else ''}_{eid}"):
         c1, c2 = st.columns([5, 1], vertical_alignment="center")
@@ -266,6 +266,8 @@ def render() -> None:
                     "another school and both must accept."))
     price = db.price_order(reg["registration_id"])
     n = len(price["lines"])
-    ui.html(ui.fee_line(f"{n} event{'s' if n != 1 else ''} selected", f"+{ui.money(price['events_total'])}", ico=None))
+    ui.html(ui.fee_line(f"{n} event{'s' if n != 1 else ''} selected \u00b7 all included",
+                        f"{ui.money(price['registration_fee'])} flat", ico=None))
+    ui.html(ui.note("One flat registration fee covers as many events as you enter. Each dancer pays their own."))
     st.button("Continue to Review & Pay", type="primary", width="stretch", key="su_continue",
               on_click=router.go, args=("review_pay",), kwargs={"comp_id": cid}, disabled=n == 0)

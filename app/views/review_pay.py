@@ -36,12 +36,12 @@ def render() -> None:
     for line in price["lines"]:
         chip = ui.status_pill(line["status"], paid=paid_reg) if line["mode"] == "partner" else ""
         ui.html(ui.listrow(line["label"], line["detail"],
-                           right=f'{chip}&nbsp;{ui.pill(ui.money(line["fee"]).replace(".00", ""))}'))
+                           right=f'{chip}&nbsp;{ui.pill("Included")}'))
     if not price["lines"]:
         ui.html(ui.placeholder("No events yet", "Go back to step 2 to add events."))
 
-    rows = [("Registration fee", ui.money(price["registration_fee"])),
-            (f"Events ({len(price['lines'])} × your share)", ui.money(price["events_total"])),
+    rows = [("Registration fee (flat)", ui.money(price["registration_fee"])),
+            (f"Events ({len(price['lines'])})", "Included"),
             ("Total", ui.money(price["total"]))]
     if price["paid"]:
         rows.append(("Already paid", f"−{ui.money(price['paid'])}"))

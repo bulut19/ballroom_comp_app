@@ -134,7 +134,7 @@ def test_tba_goes_to_pool(world):
     conn.close()
 
 
-def test_twenty_events_price_and_pay(world):
+def test_twenty_events_flat_fee_and_pay(world):
     ids, rid, groups = world
     for style, g in groups.items():
         for r in g["rows"]:
@@ -146,15 +146,16 @@ def test_twenty_events_price_and_pay(world):
                 db.set_solo(rid, r["event_id"], r["solo_event_id"])
     price = db.price_order(rid)
     assert len(price["lines"]) == 20
-    assert price["total"] == 25 + 20 * 10 and price["due"] == 225
+    # One flat registration fee covers every event.
+    assert price["total"] == 25 and price["events_total"] == 0 and price["due"] == 25
     order = db.pay(rid)
-    assert order["test_mode"] == 1 and order["amount"] == 225 and order["receipt_no"].startswith("TEST-RCPT-")
+    assert order["test_mode"] == 1 and order["amount"] == 25 and order["receipt_no"].startswith("TEST-RCPT-")
     assert db.get_registration(rid)["status"] == "paid"
     assert db.price_order(rid)["due"] == 0
-    # Adding an event after paying leaves a balance for a second test-mode order.
+    # Adding events after paying costs nothing more, and they confirm right away.
     db.set_solo(rid, row(groups, "Standard", "Waltz")["event_id"], row(groups, "Standard", "Waltz")["solo_event_id"])
-    assert db.price_order(rid)["due"] == 10
-    assert db.pay(rid)["amount"] == 10
+    after = db.price_order(rid)
+    assert after["due"] == 0 and len(after["lines"]) == 21
 
 
 def test_level_change_blocked_while_entries_exist(world):

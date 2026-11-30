@@ -2,7 +2,7 @@
 
 Rules:
 - Step 1 creates a *pending* registration with a registration ID (unique per comp).
-- Each dancer pays for their own registration and their own share of each entry.
+- Each dancer pays their own flat registration fee; it covers as many events as they enter.
 - Eligible events = the dancer's registered level in each style (strict). A dancer may register two
   adjacent levels in a style (common in collegiate comps) and then sees both. Solo Proficiency
   is a separate, role-specific event, never a solo entry in a couples event.
@@ -432,7 +432,7 @@ def set_solo(conn, registration_id: str, couples_event_id: int, solo_event_id: i
 # ---------------------------------------------------------------------------
 
 def price_order(conn, registration_id: str) -> dict:
-    """Itemized total for this dancer only (registration fee + their share of each entry)."""
+    """Total for this dancer only: the comp's flat registration fee. Every event is included."""
     reg = get_registration(conn, registration_id)
     comp = _comp(conn, reg["comp_id"])
     lines = []
@@ -451,9 +451,10 @@ def price_order(conn, registration_id: str) -> dict:
         else:
             detail = f"Solo Proficiency · {ev['role_restriction'].title()}s"
         lines.append({"entry_id": e["entry_id"], "label": f"{ev['level']} {ev['style']} · {ev['dance']}",
-                      "detail": detail, "mode": mode, "status": e["status"], "fee": ev["fee"]})
-    events_total = sum(l["fee"] for l in lines)
-    total = comp["registration_fee"] + events_total
+                      "detail": detail, "mode": mode, "status": e["status"], "fee": 0.0})
+    # Collegiate comps charge one flat registration fee; events are included (enter as many as you like).
+    events_total = 0.0
+    total = comp["registration_fee"]
     paid = conn.execute(
         "SELECT COALESCE(SUM(amount),0) FROM orders WHERE registration_id=? AND status='paid'",
         (registration_id,)).fetchone()[0]

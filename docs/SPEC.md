@@ -102,7 +102,7 @@ Screen numbers refer to `docs/design/NN_*.html/png`.
 Two tabs.
 
 **Setup Wizard** (organizer creates and publishes a comp):
-1. Basics and venue: name, host school, dates, venue, rings, fees (registration, per event, late), registration open/close, TBA deadline.
+1. Basics and venue: name, host school, dates, venue, rings, fees (flat registration fee covering all events, late fee), registration open/close, TBA deadline.
 2. **Styles x levels x dances matrix:** toggle each style on or off (not every comp offers Country Western or Night Club), choose levels per style, choose dances per level. Templates and "copy from a previous comp."
 3. Schedule and rings: assign events to rings and time blocks, durations, breaks (auto-draft, then edit).
 4. Judges (names) and rules/info pages.
@@ -204,7 +204,7 @@ Channels in the demo: in-app inbox and toast. Types listed in 3.9. Per-type opt-
 All dates are computed from today. Never hard-code dates. See `docs/BUILD_PLAN.md` for stages and the seed generator spec.
 
 - **Persona:** Maya Chen, UT Austin, Follow. Levels: Latin Silver, Smooth Silver, Rhythm Bronze, Standard Silver.
-- **Live comp:** Lone Star Collegiate Classic, host UT Austin, Gregory Gymnasium, registration fee $25, $10 per dance, 2 rings.
+- **Live comp:** Lone Star Collegiate Classic, host UT Austin, Gregory Gymnasium, registration fee $25 (flat, all events included), 2 rings.
 - **Stage A (pre-comp):** registration open; Jordan Lee (Rice, Lead) in the TBA pool for Bronze Smooth Waltz.
 - **Stage B (live):** Heat 45 Rumba completed 10:52, Heat 47 Cha Cha scheduled 11:06 with +12 min delay (est. 11:18), Heat 61 Waltz 12:10, Lunch 1:35 for 30 min.
 - **Stage C (results):** Silver Latin Cha Cha final with 7 judges, couple #214, marks 3, 2, 4, 3, 2, 3, 3, official place 3rd of 6 finalists from 15 entered; Silver Latin Rumba semifinal advanced (6 of 7); another confirmed event advanced from the quarterfinal.

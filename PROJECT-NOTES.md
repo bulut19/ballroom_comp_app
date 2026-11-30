@@ -30,6 +30,7 @@ Files expected in the repo (`docs/design/` holds the handoff): `docs/design/01_*
 | TBA | Always cross-school, hard rule. Both dancers must accept. Decline or timeout returns both to the pool. |
 | Named partner | Both have accounts. FYI notification, no acceptance step. |
 | Payment | Each dancer pays for themselves. No team or captain features anywhere. |
+| Fees | One flat registration fee per comp covers as many events as the dancer enters (no per-event fee). |
 | Non-official events | Informational text in Comp Info only. Not sign-up or scored events. |
 | Dates | All seed dates are **relative to today**, never hard-coded. |
 
@@ -69,7 +70,7 @@ Flow: `02 -> 03 -> 04 -> 05 -> Review & Pay -> Confirm -> 06 -> 07 -> 08 -> 09 -
 
 The mockups are **composites from different moments of the day**. Do not copy their numbers literally. The database state decides what each screen shows, and Demo Control moves it between stages.
 
-Persona: **Maya Chen**, UT Austin, Follow, levels Latin Silver, Smooth Silver, Rhythm Bronze, Standard Silver. Comp: **Lone Star Collegiate Classic** (host UT Austin, Gregory Gymnasium), registration fee $25, $10 per dance, 2 rings (Floor A and Floor B).
+Persona: **Maya Chen**, UT Austin, Follow, levels Latin Silver, Smooth Silver, Rhythm Bronze, Standard Silver. Comp: **Lone Star Collegiate Classic** (host UT Austin, Gregory Gymnasium), registration fee $25 (one flat fee, all events included), 2 rings (Floor A and Floor B).
 
 Contradictions in the mockups to resolve in the seed data:
 

@@ -95,7 +95,7 @@ def create_comp(conn: sqlite3.Connection, basics: dict) -> int:
               basics.get("state", "").strip().upper(), start.isoformat(), end.isoformat(),
               clock.to_iso(datetime.combine(reg_open, time(9))), clock.to_iso(datetime.combine(reg_close, time(23, 59, 59))),
               clock.to_iso(datetime.combine(tba, time(18))), basics.get("hero_image") or HERO_IMAGES[0],
-              basics.get("about", "").strip(), float(basics.get("registration_fee", 0)), float(basics.get("event_fee", 0)),
+              basics.get("about", "").strip(), float(basics.get("registration_fee", 0)), 0.0,  # flat registration fee: events are included
               float(basics.get("late_fee", 0)))
     if not values[2] or not values[3] or len(values[4]) != 2:
         raise WizardError("Venue, city and a two-letter state are required.")

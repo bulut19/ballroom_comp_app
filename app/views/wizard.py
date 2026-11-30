@@ -50,10 +50,10 @@ def _basics(cid: int | None) -> None:
         reg_open = c1.date_input("Registration opens", value=date.fromisoformat(b["registration_open"][:10]) if b else today)
         reg_close = c2.date_input("Closes", value=date.fromisoformat(b["registration_close"][:10]) if b else start0 - timedelta(days=3))
         tba = c3.date_input("TBA deadline", value=date.fromisoformat(b["tba_deadline"][:10]) if b else start0 - timedelta(days=2))
-        c1, c2, c3 = st.columns(3)
-        reg_fee = c1.number_input("Registration $", 0.0, 200.0, float(b.get("registration_fee", 25)), step=1.0)
-        ev_fee = c2.number_input("Per event $", 0.0, 50.0, float(b.get("event_fee", 10)), step=1.0)
-        late = c3.number_input("Late fee $", 0.0, 100.0, float(b.get("late_fee", 10)), step=1.0)
+        c1, c2 = st.columns(2)
+        reg_fee = c1.number_input("Registration fee $ (flat, all events)", 0.0, 300.0,
+                                  float(b.get("registration_fee", 35)), step=1.0)
+        late = c2.number_input("Late fee $", 0.0, 100.0, float(b.get("late_fee", 10)), step=1.0)
         rings = st.text_input("Rings (comma separated)", value=", ".join(b.get("rings", ["Floor A", "Floor B"])))
         hero = st.selectbox("Card image", HEROES, index=HEROES.index(b["hero_image"]) if b and b.get("hero_image") in HEROES else 2)
         about = st.text_area("About", value=b.get("about", ""), height=70)
@@ -62,7 +62,7 @@ def _basics(cid: int | None) -> None:
         try:
             new_id = db.create_comp(dict(comp_id=cid, name=name, host_school_id=host, venue=venue, city=city, state=state,
                                          start_date=start, days=days, registration_open=reg_open, registration_close=reg_close,
-                                         tba_deadline=tba, registration_fee=reg_fee, event_fee=ev_fee, late_fee=late,
+                                         tba_deadline=tba, registration_fee=reg_fee, late_fee=late,
                                          hero_image=hero, about=about, rings=rings.split(",")))
         except db.WizardError as err:
             st.error(str(err))
@@ -276,7 +276,7 @@ def _publish(cid: int) -> None:
     for r in db.list_comp_events(cid):
         ui.html(ui.listrow(f"{r['level']} {r['style']}", f"{r['n']} dances · {r['dances']}"))
     ui.html(ui.listrow("Dates & fees", f"{ui.fmt_range(comp['start_date'], comp['end_date'])} · registration "
-                       f"{ui.money(comp['registration_fee'])} · {ui.money(comp['event_fee'])} per event per dancer"))
+                       f"{ui.money(comp['registration_fee'])} flat, all events included"))
     if comp["published"]:
         ui.html(ui.note("Published: the comp is in the directory and dancers can register."))
         st.button("Open directory", type="primary", width="stretch", key="wz_dir", on_click=router.nav_to, args=("find",))

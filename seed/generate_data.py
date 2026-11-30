@@ -12,6 +12,7 @@ import hashlib
 import json
 import random
 import sqlite3
+from contextlib import contextmanager
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
@@ -194,6 +195,20 @@ def _fingerprint() -> str:
     return h.hexdigest()[:12]
 
 
+@contextmanager
+def _process_lock():
+    """Cross-process lock on the snapshot cache (the app, the tests and the seed command may run at
+    the same time from one folder). Threads are already serialized by db.build_lock."""
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    with open(CACHE_DIR / ".lock", "w") as fh:
+        try:
+            import fcntl
+            fcntl.flock(fh, fcntl.LOCK_EX)
+        except ImportError:  # Windows: best effort without a file lock
+            pass
+        yield
+
+
 def _copy_db(src: Path, dst: Path) -> None:
     """Copy a SQLite database with the backup API (safe with WAL), replacing dst."""
     dst.parent.mkdir(parents=True, exist_ok=True)
@@ -213,7 +228,7 @@ def build(path=None, today: date | None = None) -> dict:
     today = today or clock.real_now().date()
     target = Path(path or db.db_path())
     cache = CACHE_DIR / f"base-{today.isoformat()}-{_fingerprint()}.db"
-    with db.build_lock(cache):
+    with db.build_lock(cache), _process_lock():
         if not cache.exists():
             CACHE_DIR.mkdir(parents=True, exist_ok=True)
             for old in CACHE_DIR.glob("base-*.db*"):  # keep only the current snapshot
@@ -228,7 +243,7 @@ def build(path=None, today: date | None = None) -> dict:
                 if f.exists():
                     f.unlink()
             tmp.rename(cache)
-    _copy_db(cache, target)
+        _copy_db(cache, target)
     conn = db.connect(target)
     try:
         return json.loads(conn.execute("SELECT value FROM demo_state WHERE key='seed_ids'").fetchone()[0])
@@ -333,7 +348,8 @@ def _build_fresh(path, today: date) -> dict:
         for spec in specs:
             start = spec["start"]
             end = start + timedelta(days=spec["days"] - 1)
-            reg_fee, ev_fee, late_fee = spec["fees"]
+            reg_fee, _per_event, late_fee = spec["fees"]
+            ev_fee = 0  # flat registration fee covers every event (collegiate norm)
             cur = conn.execute(
                 "INSERT INTO competitions(name, host_school_id, venue, city, state, start_date, end_date,"
                 " registration_open, registration_close, tba_deadline, status, hero_image, platform,"

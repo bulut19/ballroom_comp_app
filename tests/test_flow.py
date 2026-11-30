@@ -20,7 +20,7 @@ def test_full_demo_flow(temp_db):
     db.set_dance(rid, rows[("Smooth", "Waltz")]["event_id"], "tba")
     db.set_solo(rid, rows[("Latin", "Jive")]["event_id"], rows[("Latin", "Jive")]["solo_event_id"])
     price = db.price_order(rid)
-    assert price["due"] == 25 + 5 * 10
+    assert price["due"] == 25 and len(price["lines"]) == 5  # one flat fee, all events included
 
     # 2. Pay (test mode).
     order = db.pay(rid)
