@@ -12,6 +12,7 @@ import random
 from datetime import date, datetime, time, timedelta
 
 from core import clock, db
+from seed import history as history_seed
 from seed import lone_star as lone_star_seed
 from seed.names import FIRST_NAMES, JUDGE_NAMES, LAST_NAMES, SCHOOLS
 
@@ -290,6 +291,11 @@ def build(path=None, today: date | None = None) -> dict:
         lone_star_seed.set_default_levels(conn, rnd, ids)
         ids.update(lone_star_seed.seed_lone_star(conn, rnd, ids))
 
+        # ---- past results (this season + one unclaimed registration last season) ----
+        hist = history_seed.seed_history(conn, rnd, ids)
+        ids["claimable_rid"] = hist["claimable_rid"]
+        conn.execute("UPDATE notifications SET read_at=created_at")  # seeded history is old news
+
         # ---- demo state ----
         lone_star = ids["lone_star"]
         ls_start = conn.execute("SELECT start_date FROM competitions WHERE comp_id=?", (lone_star,)).fetchone()[0]
@@ -313,7 +319,8 @@ def main():
     try:
         counts = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
                   for t in ("schools", "dancer_profiles", "competitions", "events", "judges",
-                            "registrations", "entries", "tba_pool", "orders")}
+                            "registrations", "entries", "tba_pool", "orders", "final_results",
+                            "callback_marks", "final_marks")}
     finally:
         conn.close()
     print(f"Built {db.db_path()}")

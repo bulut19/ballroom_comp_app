@@ -357,6 +357,9 @@ def get_unread_count(profile_id: int) -> int:
 # Profile stats (thin wrapper; logic in core.profile_stats so Home and Profile share it)
 # ---------------------------------------------------------------------------
 
+from core import profile_stats as _ps  # noqa: E402
+
+
 def get_profile_stats(profile_id: int, season: str | None = None) -> dict:
     from core import profile_stats
 
@@ -375,12 +378,6 @@ def _todo(phase: int):
     raise NotImplementedError(f"Implemented in phase {phase}")
 
 
-def list_results(profile_id, comp_id): _todo(5)
-def get_round_results(profile_id, event_id): _todo(5)
-def get_chart_points(profile_id, style, level, dance): _todo(5)
-def get_placement_table(profile_id, style, level, dance): _todo(5)
-def list_recent_comps(profile_id): _todo(5)
-def claim_registration(profile_id, registration_id, code): _todo(5)
 # Organizer wizard
 def create_comp(basics): _todo(6)
 def save_style_level_matrix(comp_id, matrix): _todo(6)
@@ -388,8 +385,6 @@ def save_schedule(comp_id, schedule): _todo(6)
 def save_judges_rules(comp_id, judges, sections): _todo(6)
 def publish_comp(comp_id): _todo(6)
 # Demo Control
-def post_callbacks(comp_id): _todo(5)
-def post_finals(comp_id): _todo(5)
 
 
 # ---------------------------------------------------------------------------
@@ -705,6 +700,87 @@ def get_schedule(registration_id=None, comp_id=None) -> dict:
         return out
     finally:
         conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Results and profile (logic in core.results / core.profile_stats / core.claims / core.demo)
+# ---------------------------------------------------------------------------
+from core import claims as _claims  # noqa: E402
+from core import results as _results  # noqa: E402
+
+ClaimError = _claims.ClaimError
+
+
+def post_callbacks(comp_id) -> dict:
+    with tx() as conn:
+        return _demo.post_callbacks(conn, comp_id)
+
+
+def post_finals(comp_id) -> dict:
+    with tx() as conn:
+        return _demo.post_finals(conn, comp_id)
+
+
+def list_results(profile_id, comp_id) -> list[dict]:
+    """Screen 08 My Results: one card per entry with the latest posted outcome."""
+    return _read(_results.my_results, profile_id, comp_id)
+
+
+def list_all_results(comp_id, style=None, level=None) -> list[dict]:
+    return _read(_results.all_results, comp_id, style, level)
+
+
+def get_round_results(profile_id, event_id) -> dict:
+    """Screen 09: rounds with per-judge recall marks, BCE callback matrices, final scoresheet."""
+    return _read(_results.round_detail, event_id, profile_id)
+
+
+def results_comps(profile_id) -> list[dict]:
+    """Comps with posted results that this dancer entered, plus the live comp, newest first."""
+    conn = connect()
+    try:
+        rows = _ps.recent_comps(conn, profile_id)
+        live = get_live_comp_id()
+        if live and not any(r["comp_id"] == live for r in rows):
+            c = conn.execute("SELECT comp_id, name, start_date, end_date FROM competitions WHERE comp_id=?", (live,)).fetchone()
+            rows.insert(0, {**dict(c), "events": 0})
+        return rows
+    finally:
+        conn.close()
+
+
+def get_seasons(profile_id) -> list[str]:
+    return _read(_ps.seasons, profile_id)
+
+
+def get_chart_filters(profile_id, season=None) -> list[tuple]:
+    return _read(_ps.filter_options, profile_id, season)
+
+
+def get_chart_points(profile_id, style, level, dance, season=None) -> list[dict]:
+    return _read(_ps.chart_points, profile_id, style, level, dance, season)
+
+
+def get_placement_table(profile_id, style, level, dance, season=None) -> dict:
+    return _read(_ps.placement_table, profile_id, style, level, dance, season)
+
+
+def list_recent_comps(profile_id, season=None) -> list[dict]:
+    return _read(_ps.recent_comps, profile_id, season)
+
+
+def lookup_claim(registration_id) -> dict:
+    return _read(_claims.lookup, registration_id)
+
+
+def claim_code_for_demo(registration_id) -> str:
+    """TEST MODE only: the simulated code a real build would email."""
+    return _claims.claim_code((registration_id or "").strip().upper())
+
+
+def claim_registration(profile_id, registration_id, code) -> dict:
+    with tx() as conn:
+        return _claims.claim(conn, profile_id, registration_id, code)
 
 
 def dumps(obj) -> str:
