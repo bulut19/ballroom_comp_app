@@ -27,6 +27,43 @@ def _random_levels(rnd: random.Random, k: int | None = None) -> dict:
     return {s: rnd.choices(list(LEVEL_WEIGHTS), weights=list(LEVEL_WEIGHTS.values()))[0] for s in styles}
 
 
+# Extra dancers who wait in the TBA pool at Lone Star.
+# (first, last, school, role, style, level, dance, requested days ago)
+# Silver Smooth Waltz: Rowan (UT, lead) asks first, then the Rice follows, then Jordan (Rice, lead, 3 days ago).
+#   Matching: Rowan takes Lucia (cross-school). Jordan can't take Noor (same school) and waits for a
+#   cross-school follow: Maya, once she enters TBA. Noor is waitlisted (more follows than leads).
+# Bronze Latin Cha Cha: one lead, two follows -> one proposal, one waitlisted.
+POOL = [
+    ("Rowan", "Ashby", "UT Austin", "lead", "Smooth", "Silver", "Waltz", 5),
+    ("Lucia", "Brennan", "Rice University", "follow", "Smooth", "Silver", "Waltz", 4),
+    ("Noor", "Whitfield", "Rice University", "follow", "Smooth", "Silver", "Waltz", 2),
+    ("Declan", "Moss", "Texas A&M", "lead", "Latin", "Bronze", "Cha Cha", 3),
+    ("Ivy", "Sandoval", "Baylor University", "follow", "Latin", "Bronze", "Cha Cha", 2),
+    ("Maren", "Okoye", "University of Houston", "follow", "Latin", "Bronze", "Cha Cha", 1),
+]
+
+
+def _seed_pool(conn, comp_id: int) -> list[str]:
+    rids = []
+    for first, last, school, role, style, level, dance, days in POOL:
+        sid, domain, city, state = conn.execute(
+            "SELECT school_id, email_domain, city, state FROM schools WHERE name=?", (school,)).fetchone()
+        code = f"{first[0]}{last[0]}-{7000 + len(rids)}"
+        pid = conn.execute(
+            "INSERT INTO dancer_profiles(account_code, first_name, last_name, email, school_id, role_pref, city, state,"
+            " default_levels_json, source_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (code, first, last, f"{first}.{last}@{domain}".lower(), sid, role, city, state,
+             json.dumps({style: level}), code)).lastrowid
+        rid = reg.register(conn, pid, comp_id, role, "Collegiate", {style: level}, check_open=False)
+        event_id = next(r["event_id"] for g in reg.list_events(conn, comp_id, rid) if g["style"] == style
+                        for r in g["rows"] if r["dance"] == dance)
+        entry_id = reg.add_entry(conn, rid, event_id, "tba", role=role)
+        conn.execute("UPDATE tba_pool SET requested_at=strftime('%Y-%m-%dT%H:%M:%S', requested_at, ?) WHERE entry_id=?",
+                     (f"-{days} days", entry_id))
+        rids.append(rid)
+    return rids
+
+
 def set_default_levels(conn, rnd: random.Random, ids: dict) -> None:
     """Every dancer gets default levels (Register step 1 prefill)."""
     for (pid,) in conn.execute("SELECT profile_id FROM dancer_profiles WHERE is_organizer=0").fetchall():
@@ -119,8 +156,13 @@ def seed_lone_star(conn, rnd: random.Random, ids: dict) -> dict:
             out["silver_smooth_waltz"] = waltz["event_id"]
             reg.add_entry(conn, jordan_rid, waltz["event_id"], "tba", role="lead")
 
+    # The rest of the TBA pool (see POOL): same-school traps and a lead/follow imbalance.
+    pool_regs = _seed_pool(conn, comp_id)
+    conn.execute("UPDATE tba_pool SET requested_at=strftime('%Y-%m-%dT%H:%M:%S', requested_at, '-3 days') WHERE entry_id IN "
+                 "(SELECT entry_id FROM entries WHERE lead_registration_id=?)", (jordan_rid,))
+
     # Everyone seeded here has paid (test mode).
-    for rid in [alex_rid, jordan_rid, *regs.values()]:
+    for rid in [alex_rid, jordan_rid, *regs.values(), *pool_regs]:
         reg.pay(conn, rid)
     # Seeded confirmations are background noise; keep them read so the inbox demo stays clean.
     conn.execute("UPDATE notifications SET read_at=created_at")

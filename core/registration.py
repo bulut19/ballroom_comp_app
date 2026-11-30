@@ -313,6 +313,15 @@ def scratch_entry(conn, entry_id: int, by_registration_id: str) -> None:
     conn.execute("UPDATE entries SET status='scratched' WHERE entry_id=?", (entry_id,))
     conn.execute("UPDATE tba_pool SET status='withdrawn' WHERE entry_id=? AND status IN ('waiting','waitlisted')",
                  (entry_id,))
+    # A pending proposal involving this entry is withdrawn; the other dancer goes back to the pool.
+    for p in conn.execute("SELECT * FROM tba_proposals WHERE status='pending' AND ? IN (entry_a, entry_b)",
+                          (entry_id,)).fetchall():
+        conn.execute("UPDATE tba_proposals SET status='declined' WHERE proposal_id=?", (p["proposal_id"],))
+        other = p["entry_b"] if p["entry_a"] == entry_id else p["entry_a"]
+        conn.execute("UPDATE tba_pool SET status='waiting' WHERE entry_id=? AND status='proposed'", (other,))
+        conn.execute("UPDATE tba_pool SET status='withdrawn' WHERE entry_id=?", (entry_id,))
+    from core import matching  # local import: matching depends on this module
+    matching.return_partner_after_scratch(conn, entry_id, by_registration_id)
 
 
 def entries_by_dance(conn, registration_id: str) -> dict:

@@ -32,4 +32,7 @@ Re-run the seed command any time to reset the database. Tests: `python -m pytest
 - Phase 2 (register and sign up): Competition Info, Register & Pay four-step flow (Registration,
   Events, Review & Pay, Confirm with a test-mode receipt), partner lookup by account code,
   TBA pool entries, Solo Proficiency as separate events.
+- Phase 3 (TBA and entries): cross-school TBA matching with proposals, accept/decline, expiry,
+  waitlist; My Events (entries, TBA Matching, Requests); Notifications inbox with preferences;
+  live toasts; Demo Control with Run TBA Matching and Reset Demo Scenario.
 Later phases are listed in `docs/BUILD_PLAN.md` section 8.

@@ -17,7 +17,8 @@ import streamlit as st  # noqa: E402
 from app import router  # noqa: E402
 from app.ui import components as ui  # noqa: E402
 from app.ui import theme  # noqa: E402
-from app.views import comp_info, confirm, find, home, placeholder, profile, register, review_pay, signup  # noqa: E402
+from app.views import (comp_info, confirm, demo_control, find, home, my_events, notifications,  # noqa: E402
+                       placeholder, profile, register, review_pay, signup)
 from core import db  # noqa: E402
 
 st.set_page_config(page_title="Collegiate Ballroom", page_icon=":material/music_note:",
@@ -48,15 +49,19 @@ PAGES = {
     "signup": signup.render,
     "review_pay": review_pay.render,
     "confirm": confirm.render,
+    "my_events": my_events.render,
+    "notifications": notifications.render,
+    "demo_control": demo_control.render,
 }
 PLACEHOLDERS = {
-    "my_events": ("My Events", "Entries, TBA matching and requests arrive in phase 3."),
     "schedule": ("My Schedule", "Live schedule with confidence-labeled ETAs arrives in phase 4."),
     "results": ("Results", "Round and final results (BCE style) arrive in phase 5."),
-    "notifications": ("Notifications", "The in-app inbox arrives in phase 3."),
     "wizard": ("Organizer Console · Setup Wizard", "The styles × levels × dances wizard arrives in phase 6."),
-    "demo_control": ("Organizer Console · Demo Control", "Simulated comp-day actions arrive in phase 4."),
 }
+
+# Toasts queued by the notification watcher (below) show on the next full run.
+for title, body in st.session_state.pop("pending_toasts", []):
+    st.toast(f"**{title}** \u00b7 {body}", icon=":material/notifications:")
 
 page = st.session_state.page
 if page in PAGES:
@@ -66,3 +71,24 @@ else:
     placeholder.render(title, body)
 
 ui.bottom_nav(router.ORGANIZER_NAV if organizer else router.COMPETITOR_NAV, router.active_tab(), router.nav_to)
+
+
+@st.fragment(run_every="3s")
+def notification_watcher() -> None:
+    """Polls the shared database for new notifications for the logged-in dancer. On a new one it
+    queues a toast and reruns the whole app so badges, proposal cards and lists refresh."""
+    pid = st.session_state.profile_id
+    seen = st.session_state.setdefault("notif_seen", {})
+    if pid not in seen:
+        seen[pid] = db.latest_notification_id(pid)
+        return
+    new = db.notifications_after(pid, seen[pid])
+    if new:
+        seen[pid] = max(n["notification_id"] for n in new)
+        st.session_state.pending_toasts = [(n["payload"].get("title", ""), n["payload"].get("body", ""))
+                                           for n in reversed(new[:3])]
+        st.rerun()
+
+
+if not organizer:
+    notification_watcher()

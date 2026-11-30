@@ -1,0 +1,86 @@
+"""Screen 12, Demo Control tab. Simulated actions that move the shared database through the
+demo. Everything here is TEST MODE and never touches O2CM/BCE.
+
+Phase 3: Run TBA Matching and Reset Demo Scenario. Heat, delay, callbacks, finals and
+announcements arrive in phases 4 and 5.
+"""
+from __future__ import annotations
+
+import streamlit as st
+
+from app import router
+from app.ui import components as ui
+from app.ui.icons import icon
+from core import db
+
+
+def _comp_header(comp: dict) -> None:
+    ui.html(f'<div class="admin-comp"><span class="admin-overline">MANAGING COMPETITION</span>'
+            f'<b>{ui.e(comp["name"])}</b><span>{ui.e(ui.fmt_range(comp["start_date"], comp["end_date"]))} '
+            f'· Test environment · {ui.e(comp["status"].title())}</span></div>')
+
+
+def _setup_status(comp_id: int) -> None:
+    comp = db.get_comp(comp_id)
+    checks = [("Basics & venue", bool(comp["venue"])), ("Styles × levels × dances", bool(comp["styles"])),
+              ("Schedule & rings", bool(comp["rings"])), ("Judges & rules", bool(comp["info_sections"])),
+              ("Preview & publish", bool(comp["published"]))]
+    rows = "".join(f'<div>{icon("check" if ok else "minus")} {ui.e(label)}</div>' for label, ok in checks)
+    ui.html(ui.section_title("Competition Setup", "Edit in Setup Wizard"))
+    ui.html(f'<div class="setup-status">{rows}</div>')
+
+
+def _run_matching(comp_id: int, watched: int | None) -> None:
+    result = db.run_matching(comp_id, auto_accept_except={watched} if watched else None)
+    rejected = len({(a, b) for a, b, _ in result["rejected_pairs"]})
+    st.session_state.dc_flash = (
+        f"TBA matching: {result['proposals']} proposal(s) created, {result['waitlisted']} waitlisted, "
+        f"{rejected} pair check(s) rejected (same school, level, conflict or earlier decline)."
+        if not result["closed"] else "TBA deadline has passed: remaining requests were marked unmatched.")
+
+
+def _reset() -> None:
+    db.reset_demo()
+    st.session_state.dc_flash = "Demo scenario reset to stage A (pre-comp). Competitor windows refresh on their next action."
+
+
+def render() -> None:
+    ui.html(ui.pagehead("Organizer Console"))
+    tab = ui.segmented("oc_tab", ["Setup Wizard", "Demo Control"], default="Demo Control")
+    if tab == "Setup Wizard":
+        router.nav_to("wizard")
+        st.session_state["seg_value_oc_tab"] = "Demo Control"
+        st.rerun()
+
+    comp_id = db.get_live_comp_id()
+    comp = next(c for c in db.list_comps() if c["comp_id"] == comp_id)
+    _comp_header(comp)
+    _setup_status(comp_id)
+
+    ui.html(ui.section_title("Demo Control", f"Simulated actions · stage {db.get_stage()}"))
+    if st.session_state.get("dc_flash"):
+        st.success(st.session_state.pop("dc_flash"))
+
+    maya = db.find_partner("MC-4821")
+    watched = maya[0]["profile_id"] if maya else None
+    auto = st.toggle("Other dancers auto-accept proposals (Maya answers herself)", value=True, key="dc_auto")
+
+    with st.container(key="demogrid"):
+        r1 = st.columns(3)
+        r1[0].button("Run TBA Matching", icon=":material/group:", key="dc_match", width="stretch",
+                     on_click=_run_matching, args=(comp_id, watched if auto else None))
+        r1[1].button("Start Next Heat", icon=":material/play_arrow:", key="dc_heat", width="stretch", disabled=True,
+                     help="Phase 4")
+        r1[2].button("Add 12-min Delay", icon=":material/schedule:", key="dc_delay", width="stretch", disabled=True, help="Phase 4")
+        r2 = st.columns(3)
+        r2[0].button("Post Callbacks", icon=":material/send:", key="dc_callbacks", width="stretch", disabled=True, help="Phase 5")
+        r2[1].button("Post Finals", icon=":material/emoji_events:", key="dc_finals", width="stretch", disabled=True, help="Phase 5")
+        r2[2].button("Send Announcement", icon=":material/notifications:", key="dc_announce", width="stretch", disabled=True,
+                     help="Phase 4")
+    if not auto:
+        ui.html(ui.note("Auto-accept is off: every dancer must accept in their own window (switch persona to test)."))
+
+    ui.html(ui.warning_bar("TEST MODE: actions affect seeded data only, never O2CM/BCE."))
+    with st.popover("Reset Demo Scenario", width="stretch"):
+        st.caption("Rebuilds the seeded database (stage A). Registrations made during the demo are removed.")
+        st.button("Confirm reset", type="primary", key="dc_reset", on_click=_reset, width="stretch")
