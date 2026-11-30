@@ -1,7 +1,8 @@
 """Heat schedule builder (auto-draft). Runs when a comp's heat list is published, i.e. after
 registration closes (Demo Control moves the live comp to stage B).
 
-- Rounds per event from the number of couples: 13+ -> Quarterfinal, Semifinal, Final;
+- Rounds per event from the number of couples: 25+ -> First Round, Quarterfinal, Semifinal, Final;
+  13-24 -> Quarterfinal, Semifinal, Final;
   8-12 -> Semifinal, Final; up to 7 -> Final only.
 - Floor A runs Latin and Smooth, Floor B runs Rhythm and Standard; Solo Proficiency events
   run on their style's floor (single-ring comps put everything on the one ring).
@@ -30,6 +31,9 @@ FLOOR_A_STYLES = {"Latin", "Smooth"}
 
 
 def round_names(n_couples: int) -> list[str]:
+    """Rounds by field size: big championship fields open with a first round (24 recalled to the quarterfinal)."""
+    if n_couples >= 25:
+        return ["First Round", "Quarterfinal", "Semifinal", "Final"]
     if n_couples >= 13:
         return ["Quarterfinal", "Semifinal", "Final"]
     if n_couples >= 8:

@@ -214,9 +214,10 @@ def list_events(conn, comp_id: int, registration_id: str) -> list[dict]:
 # ---------------------------------------------------------------------------
 
 def _active_entries_for(conn, registration_id: str):
+    # Written as an OR so SQLite can use the lead/follow indexes (the IN form scans the whole table).
     return conn.execute(
-        "SELECT * FROM entries WHERE status != 'scratched' AND ? IN (lead_registration_id, follow_registration_id)",
-        (registration_id,)).fetchall()
+        "SELECT * FROM entries WHERE status != 'scratched' AND (lead_registration_id = ? OR follow_registration_id = ?)",
+        (registration_id, registration_id)).fetchall()
 
 
 def _entry_status(conn, lead_rid, follow_rid, mode) -> str:

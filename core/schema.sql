@@ -227,6 +227,8 @@ CREATE TABLE IF NOT EXISTS entries (
     last_synced_at         TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_entries_event ON entries(event_id);
+CREATE INDEX IF NOT EXISTS idx_entries_lead ON entries(lead_registration_id);
+CREATE INDEX IF NOT EXISTS idx_entries_follow ON entries(follow_registration_id);
 
 CREATE TABLE IF NOT EXISTS tba_pool (
     pool_id      INTEGER PRIMARY KEY,
@@ -373,6 +375,9 @@ CREATE TABLE IF NOT EXISTS notifications (
     read_at         TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_notif_profile ON notifications(profile_id);
+CREATE INDEX IF NOT EXISTS idx_final_results_event ON final_results(event_id);
+CREATE INDEX IF NOT EXISTS idx_round_results_entry ON round_results(entry_id);
+CREATE INDEX IF NOT EXISTS idx_rounds_event ON rounds(event_id);
 
 CREATE TABLE IF NOT EXISTS notification_prefs (
     profile_id INTEGER NOT NULL REFERENCES dancer_profiles(profile_id),

@@ -7,14 +7,18 @@ from app import router
 from app.ui import components as ui
 from app.views import rooms
 from core import db
+from seed.personas import PICKER_ORDER, PICKER_TAGS
 
 
 def persona_picker() -> None:
     """Demo 'Log in as' picker (replaces real authentication)."""
     dancers = db.list_dancers()
+    # Demo personas first (beginner, intermediate, experienced, niche), then everyone else.
+    rank = {code: i for i, code in enumerate(PICKER_ORDER)}
+    dancers.sort(key=lambda d: (rank.get(d["account_code"], len(rank)), d["profile_id"]))
     ids = [d["profile_id"] for d in dancers]
-    labels = {d["profile_id"]: f'{d["first_name"]} {d["last_name"]} · {d["school_abbr"]} · {d["account_code"]}'
-              for d in dancers}
+    labels = {d["profile_id"]: (f'\u2605 {PICKER_TAGS[d["account_code"]]}: ' if d["account_code"] in PICKER_TAGS else "")
+              + f'{d["first_name"]} {d["last_name"]} · {d["school_abbr"]} · {d["account_code"]}' for d in dancers}
     def switch() -> None:
         # Runs before the rerun, so profile_id already holds the new persona when the page draws.
         st.session_state.profile_id = st.session_state.persona_select

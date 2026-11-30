@@ -9,7 +9,7 @@ from app.ui import components as ui
 from core import db
 
 ROLES = {"Lead": "lead", "Follow": "follow", "Both": "both"}
-LEVELS = ["Not dancing", "Newcomer", "Bronze", "Silver", "Gold", "Open"]
+LEVELS = ["Not dancing", "Newcomer", "Bronze", "Silver", "Gold", "Novice", "Pre-Champ", "Championship"]
 STYLES = ["Latin", "Smooth", "Rhythm", "Standard"]
 
 

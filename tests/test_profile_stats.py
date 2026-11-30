@@ -71,23 +71,27 @@ def test_non_finalists_listed_with_round_reached(ids):
 
 
 def test_recent_comps_no_overall_badge_and_season_filter(ids):
-    comps = db.list_recent_comps(ids["maya"])
+    this_season = db.get_seasons(ids["maya"])[0]
+    comps = db.list_recent_comps(ids["maya"], this_season)
     assert [c["name"] for c in comps] == ["Hill Country Invitational", "Autumn DanceSport Classic", "Gulf Coast Kickoff"]
     assert set(comps[0]) == {"comp_id", "name", "start_date", "end_date", "events"}  # no placement field
+    # Last season (her freshman year, Bronze) is there too when no season is given.
+    everything = [c["name"] for c in db.list_recent_comps(ids["maya"])]
+    assert {"Prairie Fall Classic", "Big Bend Collegiate", "Ozark Winter Formal"} <= set(everything)
 
 
 def test_claim_past_results_by_id_and_code(ids):
     rid = ids["claimable_rid"]
-    seasons_before = db.get_seasons(ids["maya"])
+    last = db.get_seasons(ids["maya"])[1]          # her freshman season (Bronze)
+    before = db.get_profile_stats(ids["maya"], last)
     info = db.lookup_claim(rid)
     assert info["name_on_source"] == "Maya Chen" and info["events"] == 3
     with pytest.raises(db.ClaimError):
         db.claim_registration(ids["maya"], rid, "000000")
     db.claim_registration(ids["maya"], rid, db.claim_code_for_demo(rid))
-    seasons_after = db.get_seasons(ids["maya"])
-    assert len(seasons_after) == len(seasons_before) + 1
-    last = seasons_after[-1]
-    stats = db.get_profile_stats(ids["maya"], last)
-    assert (stats["comps"], stats["events"], stats["finals"], stats["podiums"]) == (1, 3, 2, 1)
+    after = db.get_profile_stats(ids["maya"], last)
+    # Spring Bluebonnet adds 1 comp, 3 events, 2 finals (Cha Cha 2nd, Waltz 4th) and 1 podium.
+    assert (after["comps"] - before["comps"], after["events"] - before["events"],
+            after["finals"] - before["finals"], after["podiums"] - before["podiums"]) == (1, 3, 2, 1)
     with pytest.raises(db.ClaimError):  # already linked
         db.lookup_claim(rid)

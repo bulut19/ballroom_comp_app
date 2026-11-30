@@ -37,6 +37,64 @@ def _chart(points: list[dict]) -> go.Figure:
     return fig
 
 
+LEVELS = ["Newcomer", "Bronze", "Silver", "Gold", "Novice", "Pre-Champ", "Championship"]
+
+
+def _progression_chart(points: list[dict]) -> go.Figure:
+    """One series: the highest level danced in a style at each comp, over time (step line)."""
+    top = max(p["rank"] for p in points)
+    fig = go.Figure(go.Scatter(
+        x=[p["date"] for p in points], y=[p["rank"] for p in points], mode="lines+markers",
+        line=dict(color=LAV, width=2, shape="hv"), marker=dict(size=10, color=LAV, line=dict(color=SURFACE, width=2)),
+        customdata=[[p["comp"], p["label"]] for p in points],
+        hovertemplate="%{customdata[0]}<br>%{customdata[1]}<extra></extra>"))
+    fig.update_layout(
+        height=190, margin=dict(l=74, r=14, t=10, b=28), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(color=MUTED, size=10, family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"), showlegend=False,
+        hoverlabel=dict(bgcolor="#2e2037", bordercolor=LAV, font=dict(color=INK, size=11)),
+        xaxis=dict(showgrid=False, tickformat="%b '%y", zeroline=False, linecolor=GRID),
+        yaxis=dict(range=[0.5, max(top, 3) + 0.5], tickvals=list(range(1, len(LEVELS) + 1)), ticktext=LEVELS,
+                   gridcolor=GRID, zeroline=False))
+    return fig
+
+
+def _level_progression(pid: int) -> None:
+    """Level by style over every season the dancer has competed (independent of the season filter)."""
+    table = db.get_levels_by_season(pid)
+    if not table["rows"]:
+        return
+    ui.html(ui.section_title("Level Progression", "All seasons"))
+    with st.container(key="graphpanel_lv"):
+        style = st.selectbox("Style", table["styles"], key="pf_prog_style", label_visibility="collapsed")
+        points = db.get_progression_points(pid, style)
+        if len(points) > 1:
+            st.plotly_chart(_progression_chart(points), config={"displayModeBar": False}, key="pf_prog_chart")
+        ui.html(f'<p class="graph-cap">Highest {ui.e(style)} level danced at each competition '
+                f'({len(points)} comp{"s" if len(points) != 1 else ""}). Hover a point for the comp.</p>')
+    head = "".join(f"<th>{ui.e(s)}</th>" for s in table["styles"])
+    body = "".join("<tr><td>" + ui.e(r["season"]) + "</td>" +
+                   "".join(f"<td>{ui.e(r[s]) or '\u2013'}</td>" for s in table["styles"]) + "</tr>" for r in table["rows"])
+    ui.html(f'<div class="graph-panel"><table class="pltable levels"><thead><tr><th>Season</th>{head}</tr></thead>'
+            f'<tbody>{body}</tbody></table><p>Levels entered each season. Two levels (e.g. Silver/Gold) means the '
+            f'dancer entered both that season.</p></div>')
+
+
+def _season_results(pid: int, season: str) -> None:
+    """Every event in the season, finals or not (non-finalists show the round reached)."""
+    if season == db.ALL_SEASONS:
+        return
+    groups = db.get_season_results(pid, season)
+    ui.html(ui.section_title("Season Results", f"{sum(len(g['rows']) for g in groups)} events"))
+    if not groups:
+        ui.html(ui.placeholder("No results this season", "Results appear here after each round is posted."))
+        return
+    for g in groups:
+        ui.html(f'<div class="wz-level">{ui.e(g["comp"])} \u00b7 {ui.e(ui.fmt_date(g["date"]))}</div>')
+        for r in g["rows"]:
+            ui.tap(f"pf_res_{g['comp_id']}_{r['event_id']}", ui.result_row(r), router.go, ("round_detail",),
+                   label=r["label"], kwargs={"event_id": r["event_id"]})
+
+
 def _claim_box(pid: int) -> None:
     ui.html(ui.section_title("Claim Past Results", "By registration ID"))
     if not st.toggle("Link an earlier registration", key="claim_open"):
@@ -91,18 +149,21 @@ def render() -> None:
     if st.session_state.get("claim_flash"):
         st.success(st.session_state.pop("claim_flash"))
 
-    seasons = db.get_seasons(pid)
+    seasons = db.get_seasons(pid) + [db.ALL_SEASONS]
     c1, c2 = st.columns([3, 2], vertical_alignment="center")
     with c2:
         season = st.selectbox("Season", seasons, key="pf_season", label_visibility="collapsed")
-    c1.markdown(f'<div class="filterline" style="margin:0">Season {ui.e(season)}</div>', unsafe_allow_html=True)
+    label = season if season == db.ALL_SEASONS else f"Season {season}"
+    c1.markdown(f'<div class="filterline" style="margin:0">{ui.e(label)}</div>', unsafe_allow_html=True)
     stats = db.get_profile_stats(pid, season)
     ui.html(ui.stats_grid([("trophy", stats["comps"], "Comps"), ("calendar", stats["events"], "Events"),
                            ("star", stats["finals"], "Finals")]))
 
     # ---- Season Progress ----
+    _level_progression(pid)
+
     ui.html(f'<div class="section-title"><h2>Season Progress</h2><span title="One point per final. Non-finalists '
-            f'have no point; see the table and competition lists.">{icon("info")}</span></div>')
+            f'have no point; see the table and Season Results.">{icon("info")}</span></div>')
     combos = db.get_chart_filters(pid, season)
     if not combos:
         ui.html(ui.placeholder("No results this season", "Results appear after your rounds are posted."))
@@ -134,9 +195,11 @@ def render() -> None:
             st.dataframe([{"Competition": p["comp"], "Date": p["date"], "Place": p["place"], "Field size": p["field_size"]}
                           for p in points], hide_index=True, width="stretch")
 
+    _season_results(pid, season)
+
     # ---- Recent competitions ----
     comps = db.list_recent_comps(pid, season)
-    ui.html(ui.section_title("Recent Competitions", f"{len(comps)} this season"))
+    ui.html(ui.section_title("Recent Competitions", f"{len(comps)} " + ("in all" if season == db.ALL_SEASONS else "this season")))
     for c in comps:
         ui.tap(f"pf_comp_{c['comp_id']}", ui.listrow(c["name"], f"{ui.fmt_date(c['start_date'])} · {c['events']} events",
                                                      chevron=True),

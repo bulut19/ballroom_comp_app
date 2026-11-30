@@ -800,6 +800,25 @@ def get_seasons(profile_id) -> list[str]:
     return _read(_ps.seasons, profile_id)
 
 
+ALL_SEASONS = _ps.ALL_SEASONS
+
+
+def get_level_history(profile_id) -> list[dict]:
+    return _read(_ps.level_history, profile_id)
+
+
+def get_levels_by_season(profile_id) -> dict:
+    return _read(_ps.levels_by_season, profile_id)
+
+
+def get_progression_points(profile_id, style) -> list[dict]:
+    return _read(_ps.progression_points, profile_id, style)
+
+
+def get_season_results(profile_id, season=None) -> list[dict]:
+    return _read(_ps.season_results, profile_id, season)
+
+
 def get_chart_filters(profile_id, season=None) -> list[tuple]:
     return _read(_ps.filter_options, profile_id, season)
 

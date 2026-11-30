@@ -386,6 +386,15 @@ STREAMLIT_CSS += """
 .room-line span { color: #c7b6cf; }
 """
 
+STREAMLIT_CSS += """
+.st-key-graphpanel_lv { background: #35243e; border: 1px solid #60456a; border-radius: 17px; padding: 11px 11px 10px; gap: 4px !important; }
+.st-key-graphpanel_lv .stSelectbox [role="group"] { min-height: 30px !important; border-radius: 30px !important; background: #e1a8f9 !important; border: 0 !important; }
+.st-key-graphpanel_lv .stSelectbox input { color: #2f1439 !important; font-size: 11px !important; font-weight: 700; }
+.st-key-graphpanel_lv .stSelectbox svg { color: #2f1439 !important; }
+.pltable.levels td { font-size: 9.5px; }
+.pltable.levels th:first-child, .pltable.levels td:first-child { width: 22%; }
+"""
+
 
 def inject() -> None:
     """Inject all CSS. Call once per run, before rendering any view."""

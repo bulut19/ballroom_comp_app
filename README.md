@@ -31,7 +31,22 @@ Open **two browser windows** (they are separate sessions on one database):
 | Organizer | `http://localhost:8501/?view=organizer` | Organizer Console: **Live Demo** (Demo Control) and **Setup** (wizard) |
 
 Reset at any time with **Reset Demo Scenario** in Demo Control, or by re-running the seed command.
-Tests: `python -m pytest` (58 tests, under a minute).
+Tests: `python -m pytest` (65 tests, under a minute).
+
+## Demo personas
+
+Pick them at the top of Home (**Demo · Log in as**); they are listed first and marked with a star.
+
+| Persona | Who | What to show |
+|---|---|---|
+| 1 · beginner | **Ellie Navarro** (UT Dallas) | Newcomer and Bronze, 2 comps; finals and podiums in Smooth and Standard, few in Latin and Rhythm |
+| 2 · intermediate | **Maya Chen** (UT Austin) | The main demo story: Bronze freshman year, Silver now, Lone Star live day, Cha Cha 3rd of 6 |
+| 3 · experienced | **Camila Ortega** (Texas A&M) | 9 comps over 3 seasons: Bronze/Silver to Silver/Gold to Gold/Novice; now only Latin and Rhythm. Profile: All seasons, Level Progression |
+| 4 · niche | **Jasmine Ruiz** (Houston) | Solo Proficiency (Latin, Rhythm) plus Country Western and Night Club |
+
+The seed also has about 400 background dancers with careers over three seasons: steady partners,
+full dance sets, levels from Newcomer through Gold to Novice, Pre-Champ and Championship, and comps from
+small (straight finals) to big championships whose first rounds have 40+ couples.
 
 ## Share a link (Streamlit Community Cloud)
 

@@ -66,9 +66,12 @@ class MockScorer:
     either a list of per-judge recall booleans (callback rounds) or of per-judge placements (finals),
     and (event_title, 'place', couple_no) to a target official place."""
 
-    def __init__(self, scripts: dict | None = None, seed: int = 286):
+    def __init__(self, scripts: dict | None = None, seed: int = 286, bias: dict | None = None,
+                 style_of: dict | None = None):
         self.scripts = scripts or {}
         self.seed = seed
+        self.bias = bias or {}            # couple number -> {style: skill bonus}
+        self.style_of = style_of or {}    # event title -> style name
 
     @staticmethod
     def _comp_code(conn, comp_id):
@@ -102,7 +105,9 @@ class MockScorer:
         if not couples:
             return 0
         rnd = random.Random(f"{self.seed}:{title}:{r['name']}")
+        style = self.style_of.get(title)
         skill = {c: 10.0 - 10.0 * i / max(len(couples), 1) + rnd.uniform(-0.8, 0.8)
+                 + self.bias.get(c, {}).get(style, 0.0)
                  for i, c in enumerate(rnd.sample(couples, len(couples)))}
         if r["name"] == "Final":
             rows = self._final(couples, skill, title, n_judges, rnd)
@@ -114,7 +119,7 @@ class MockScorer:
                              (code, title, rtitle, c, place, posted_at))
             return len(couples)
         nxt = conn.execute("SELECT name FROM rounds WHERE event_id=? AND sequence=?", (r["event_id"], r["sequence"] + 1)).fetchone()
-        k = min(6 if (nxt and nxt[0] == "Final") else 12, len(couples) - 1)
+        k = min({"Final": 6, "Semifinal": 12, "Quarterfinal": 24}.get(nxt[0] if nxt else "Final", 6), len(couples) - 1)
         recalls = {c: [False] * n_judges for c in couples}
         for j in range(n_judges):
             order = sorted(couples, key=lambda c: -(skill[c] + rnd.gauss(0, 0.7)))

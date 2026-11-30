@@ -8,15 +8,22 @@ Every date is computed from today. Later phases add schedule and results.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import random
+import sqlite3
 from datetime import date, datetime, time, timedelta
+from pathlib import Path
 
 from core import clock, db
 from seed import history as history_seed
+from seed.careers import Career, build_careers, pair_seasons
 from seed import lone_star as lone_star_seed
+from seed.personas import PERSONAS
 from seed.names import FIRST_NAMES, JUDGE_NAMES, LAST_NAMES, SCHOOLS
 
 RNG_SEED = 286
+BACKGROUND_DANCERS = 420
 
 # ---------------------------------------------------------------------------
 # Reference data (SPEC 3.11). Dance tuples: (name, minimum level rank).
@@ -35,22 +42,24 @@ STYLES = [
                               ("Hustle", 2), ("West Coast Swing", 2)]),
 ]
 
-# Normalized levels. Open stands for the open/championship tiers (Novice, Pre-Champ, Champ).
-LEVELS = [("Newcomer", 1), ("Bronze", 2), ("Silver", 3), ("Gold", 4), ("Open", 5)]
-SOCIAL_LEVELS = ["Newcomer", "Bronze", "Silver", "Open"]  # CW / Night Club offer fewer tiers
-SOLO_LEVELS = ["Bronze", "Silver", "Gold"]                 # Solo Proficiency is syllabus-only
+# Normalized collegiate levels: syllabus (Newcomer to Gold) and the open tiers (Novice, Pre-Champ, Championship).
+LEVELS = [("Newcomer", 1), ("Bronze", 2), ("Silver", 3), ("Gold", 4), ("Novice", 5), ("Pre-Champ", 6),
+          ("Championship", 7)]
+SOCIAL_LEVELS = ["Newcomer", "Bronze", "Silver", "Gold"]  # Country Western / Night Club offer fewer tiers
+SOLO_LEVELS = ["Bronze", "Silver", "Gold"]                # Solo Proficiency is syllabus-only
 
-# Raw platform names -> normalized rank (SPEC open question: Intermediate/Advanced >= Silver).
+# Raw platform names -> normalized rank (SPEC open question: Intermediate/Advanced map to Silver/Gold).
 LEVEL_MAP = [
     ("bce", "any", "Newcomer", 1), ("bce", "any", "Bronze", 2), ("bce", "any", "Silver", 3),
-    ("bce", "any", "Gold", 4), ("bce", "any", "Novice", 5), ("bce", "any", "Pre-Champ", 5),
-    ("bce", "any", "Championship", 5), ("bce", "any", "Open", 5),
+    ("bce", "any", "Gold", 4), ("bce", "any", "Novice", 5), ("bce", "any", "Pre-Champ", 6),
+    ("bce", "any", "Championship", 7), ("bce", "any", "Open", 7),
     ("o2cm", "any", "Newcomer", 1), ("o2cm", "any", "Beginner", 1), ("o2cm", "any", "Bronze", 2),
     ("o2cm", "any", "Intermediate", 3), ("o2cm", "any", "Silver", 3), ("o2cm", "any", "Advanced", 4),
-    ("o2cm", "any", "Gold", 4), ("o2cm", "any", "Novice", 5), ("o2cm", "any", "Pre-Championship", 5),
-    ("o2cm", "any", "Championship", 5),
+    ("o2cm", "any", "Gold", 4), ("o2cm", "any", "Novice", 5), ("o2cm", "any", "Pre-Championship", 6),
+    ("o2cm", "any", "Championship", 7),
     ("mock", "any", "Newcomer", 1), ("mock", "any", "Bronze", 2), ("mock", "any", "Silver", 3),
-    ("mock", "any", "Gold", 4), ("mock", "any", "Open", 5),
+    ("mock", "any", "Gold", 4), ("mock", "any", "Novice", 5), ("mock", "any", "Pre-Champ", 6),
+    ("mock", "any", "Championship", 7),
 ]
 
 STANDARD_FOUR = ["Latin", "Smooth", "Rhythm", "Standard"]
@@ -78,6 +87,12 @@ def comp_specs(today: date) -> list[dict]:
     """Competitions, all dated relative to today."""
     hc, au, gc = _season_safe_offsets(today, [36, 64, 85])
     d = lambda n: today + timedelta(days=n)  # noqa: E731
+    this_season = clock.season_of(today)[0]
+
+    def season(ago: int, offset: int) -> date:
+        """A date `offset` days into the season `ago` seasons before this one (seasons start Aug 1)."""
+        return date(this_season.year - ago, 8, 1) + timedelta(days=offset)
+
     return [
         dict(key="lone_star", name="Lone Star Collegiate Classic", host="UT Austin",
              venue="Gregory Gymnasium", city="Austin", state="TX", start=d(2), days=1,
@@ -97,29 +112,68 @@ def comp_specs(today: date) -> list[dict]:
              styles=STANDARD_FOUR + ["Country Western"], rings=["Main Floor"], fees=(25, 10, 10),
              about="Mountain-region collegiate comp with a Country Western division.",
              special="Team match on Saturday evening — informational only."),
-        dict(key="hill_country", name="Hill Country Invitational", host="Texas State",
+        dict(key="hill_country", ago=0, size="medium", name="Hill Country Invitational", host="Texas State",
              venue="Strahan Arena Ballroom", city="San Marcos", state="TX", start=d(-hc), days=1,
              reg_open=d(-hc - 40), reg_close=d(-hc - 2), hero="stage.jpg", platform="bce",
              styles=STANDARD_FOUR, rings=["Floor A", "Floor B"], fees=(20, 10, 10),
              about="Fall invitational in the Texas Hill Country.",
              special="Alumni showcase — informational only."),
-        dict(key="autumn", name="Autumn DanceSport Classic", host="Texas A&M",
+        dict(key="autumn", ago=0, size="medium", name="Autumn DanceSport Classic", host="Texas A&M",
              venue="Rudder Exhibit Hall", city="College Station", state="TX", start=d(-au), days=1,
              reg_open=d(-au - 40), reg_close=d(-au - 2), hero="dancefloor.jpg", platform="o2cm",
              styles=["Latin", "Smooth", "Rhythm", "Standard", "Country Western"], rings=["Floor A", "Floor B"],
              fees=(20, 10, 10), about="Season opener with a Country Western division.",
              special="Fun round: mixed-team jack and jill — informational only."),
-        dict(key="gulf_coast", name="Gulf Coast Kickoff", host="Rice University",
+        dict(key="gulf_coast", ago=0, size="medium", name="Gulf Coast Kickoff", host="Rice University",
              venue="Tudor Fieldhouse", city="Houston", state="TX", start=d(-gc), days=1,
              reg_open=d(-gc - 40), reg_close=d(-gc - 2), hero="tower.jpg", platform="bce",
              styles=["Latin", "Smooth", "Rhythm"], rings=["Main Floor"], fees=(15, 8, 8),
-             about="Small early-season comp for newer dancers.",
+             about="Early-season comp, popular with newer dancers.",
              special="Newcomer social — informational only."),
-        dict(key="bluebonnet", name="Spring Bluebonnet Classic", host="Baylor University",
-             venue="McLane Student Life Center", city="Waco", state="TX", start=d(-230), days=1,
-             reg_open=d(-270), reg_close=d(-232), hero="stage.jpg", platform="bce",
+        # ---- last season (1 ago) ----
+        dict(key="prairie", name="Prairie Fall Classic", host="University of Oklahoma", ago=1, size="small",
+             venue="Sooner Union Ballroom", city="Norman", state="OK", start=season(1, 50), days=1,
+             reg_open=season(1, 10), reg_close=season(1, 48), hero="dancefloor.jpg", platform="bce",
+             styles=STANDARD_FOUR, rings=["Main Floor"], fees=(15, 8, 8),
+             about="A small fall comp: most events go straight to the final.", special="Social dance after awards."),
+        dict(key="big_bend", name="Big Bend Collegiate", host="Texas Tech", ago=1, size="medium",
+             venue="Red Raider Union", city="Lubbock", state="TX", start=season(1, 78), days=1,
+             reg_open=season(1, 38), reg_close=season(1, 76), hero="stage.jpg", platform="o2cm",
+             styles=STANDARD_FOUR + ["Country Western"], rings=["Floor A", "Floor B"], fees=(20, 10, 10),
+             about="West Texas comp with a Country Western division.", special="Line-dance social, informational only."),
+        dict(key="gulf_states", name="Gulf States Collegiate Championships", host="University of Houston", ago=1,
+             size="large", venue="Cougar Fieldhouse", city="Houston", state="TX", start=season(1, 106), days=2,
+             reg_open=season(1, 60), reg_close=season(1, 100), hero="dancers.jpg", platform="o2cm",
+             styles=STANDARD_FOUR + ["Night Club"], rings=["Floor A", "Floor B"], fees=(35, 12, 15),
+             about="The region's biggest championship: popular events open with 40+ couples in a first round.",
+             special="Team match on Saturday night, informational only."),
+        dict(key="ozark", name="Ozark Winter Formal", host="University of Oklahoma", ago=1, size="medium",
+             venue="Sooner Union Ballroom", city="Norman", state="OK", start=season(1, 204), days=1,
+             reg_open=season(1, 164), reg_close=season(1, 202), hero="tower.jpg", platform="bce",
+             styles=STANDARD_FOUR + ["Country Western", "Night Club"], rings=["Floor A", "Floor B"], fees=(20, 10, 10),
+             about="Winter comp with Country Western and Night Club divisions.", special="Formal showcase, informational only."),
+        dict(key="bluebonnet", name="Spring Bluebonnet Classic", host="Baylor University", ago=1, size="medium",
+             venue="McLane Student Life Center", city="Waco", state="TX", start=season(1, 256), days=1,
+             reg_open=season(1, 216), reg_close=season(1, 254), hero="stage.jpg", platform="bce",
              styles=STANDARD_FOUR, rings=["Floor A", "Floor B"], fees=(20, 10, 10),
-             about="Last season's spring comp.", special="Team match — informational only."),
+             about="Last season's spring comp.", special="Team match \u2014 informational only."),
+        # ---- two seasons ago ----
+        dict(key="riverwalk", name="Riverwalk Fall Open", host="Texas State", ago=2, size="medium",
+             venue="Riverwalk Convention Hall", city="San Antonio", state="TX", start=season(2, 71), days=1,
+             reg_open=season(2, 31), reg_close=season(2, 69), hero="tower.jpg", platform="bce",
+             styles=STANDARD_FOUR, rings=["Floor A", "Floor B"], fees=(20, 10, 10),
+             about="Fall open in San Antonio.", special="Alumni exhibition, informational only."),
+        dict(key="rio_grande", name="Rio Grande Championships", host="UT Austin", ago=2, size="large",
+             venue="Frank Erwin Center Annex", city="Austin", state="TX", start=season(2, 99), days=2,
+             reg_open=season(2, 55), reg_close=season(2, 95), hero="dancers.jpg", platform="o2cm",
+             styles=STANDARD_FOUR, rings=["Floor A", "Floor B"], fees=(35, 12, 15),
+             about="Large two-day championship with first rounds of 40+ couples.", special="Team match, informational only."),
+        dict(key="piney", name="Piney Woods Spring Classic", host="Baylor University", ago=2, size="small",
+             venue="Baylor Ballroom", city="Waco", state="TX", start=season(2, 218), days=1,
+             reg_open=season(2, 178), reg_close=season(2, 216), hero="dancefloor.jpg", platform="bce",
+             styles=STANDARD_FOUR + ["Country Western", "Night Club"], rings=["Main Floor"], fees=(15, 8, 8),
+             about="Small spring comp with social divisions; most events are straight finals.",
+             special="Swing social, informational only."),
     ]
 
 
@@ -127,10 +181,64 @@ def _ts(d: date, hh: int = 0, mm: int = 0, ss: int = 0) -> str:
     return clock.to_iso(datetime.combine(d, time(hh, mm, ss)))
 
 
+CACHE_DIR = Path(__file__).resolve().parent.parent / "data" / "cache"
+
+
+def _fingerprint() -> str:
+    """Changes whenever seed or core code changes, so a cached snapshot is never stale."""
+    root = Path(__file__).resolve().parent.parent
+    h = hashlib.sha1()
+    for f in sorted([*root.glob("seed/*.py"), *root.glob("core/*.py"), *root.glob("core/adapters/*.py"),
+                     root / "core" / "schema.sql"]):
+        h.update(f.read_bytes())
+    return h.hexdigest()[:12]
+
+
+def _copy_db(src: Path, dst: Path) -> None:
+    """Copy a SQLite database with the backup API (safe with WAL), replacing dst."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    for suffix in ("", "-wal", "-shm"):
+        f = Path(str(dst) + suffix)
+        if f.exists():
+            f.unlink()
+    with sqlite3.connect(str(src)) as s_conn, sqlite3.connect(str(dst)) as d_conn:
+        s_conn.backup(d_conn)
+
+
 def build(path=None, today: date | None = None) -> dict:
-    """Create the database. Returns a dict of key ids (used by tests)."""
-    rnd = random.Random(RNG_SEED)
+    """Create the demo database at `path` (default: the current db path). Returns key ids.
+
+    The full build takes a few seconds, so the result is cached per day and per code version in
+    data/cache/ and copied: Reset Demo Scenario, new private rooms and the tests are then near-instant."""
     today = today or clock.real_now().date()
+    target = Path(path or db.db_path())
+    cache = CACHE_DIR / f"base-{today.isoformat()}-{_fingerprint()}.db"
+    with db.build_lock(cache):
+        if not cache.exists():
+            CACHE_DIR.mkdir(parents=True, exist_ok=True)
+            for old in CACHE_DIR.glob("base-*.db*"):  # keep only the current snapshot
+                old.unlink()
+            tmp = cache.with_suffix(".building")
+            _build_fresh(tmp, today)
+            with sqlite3.connect(str(tmp)) as conn:
+                conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                conn.execute("PRAGMA journal_mode=DELETE")
+            for suffix in ("-wal", "-shm"):
+                f = Path(str(tmp) + suffix)
+                if f.exists():
+                    f.unlink()
+            tmp.rename(cache)
+    _copy_db(cache, target)
+    conn = db.connect(target)
+    try:
+        return json.loads(conn.execute("SELECT value FROM demo_state WHERE key='seed_ids'").fetchone()[0])
+    finally:
+        conn.close()
+
+
+def _build_fresh(path, today: date) -> dict:
+    """The actual build (see module docstring)."""
+    rnd = random.Random(RNG_SEED)
     db.init_db(path, fresh=True)
     ids: dict = {}
 
@@ -196,25 +304,33 @@ def build(path=None, today: date | None = None) -> dict:
         ids["alex"] = add_person("Alex", "Rivera", "UT Austin", "lead", code="AR-3307")
         ids["jordan"] = add_person("Jordan", "Lee", "Rice University", "lead", code="JL-5190")
         ids["sam"] = add_person("Sam", "Patel", "UT Austin", "both", code="SP-1001", organizer=True)
-
-        # ~116 more dancers, follows outnumber leads (realistic imbalance for TBA).
         used_names = {("Maya", "Chen"), ("Alex", "Rivera"), ("Jordan", "Lee"), ("Sam", "Patel")}
+        for key, p in PERSONAS.items():  # demo personas 1, 3 and 4 and their partners
+            ids[key] = add_person(p["first"], p["last"], p["school"], p["role"], code=p["code"])
+            q = p["partner"]
+            ids[f"{key}_partner"] = add_person(q["first"], q["last"], p["school"], q["role"], code=q["code"])
+            used_names.update({(p["first"], p["last"]), (q["first"], q["last"])})
+
+        # Background dancers (follows slightly outnumber leads, a realistic imbalance for TBA).
         school_names = [s[0] for s in SCHOOLS]
+        background: list[tuple[int, str, int]] = []
         weights = [16, 12, 12, 10, 9, 8, 8, 8, 7, 9, 7, 6]  # UT Austin and Rice biggest
-        for _ in range(116):
+        for _ in range(BACKGROUND_DANCERS):
             while True:
                 first, last = rnd.choice(FIRST_NAMES), rnd.choice(LAST_NAMES)
                 if (first, last) not in used_names:
                     used_names.add((first, last))
                     break
             school = rnd.choices(school_names, weights=weights)[0]
-            role = rnd.choices(["follow", "lead", "both"], weights=[55, 37, 8])[0]
-            add_person(first, last, school, role)
+            role = rnd.choices(["follow", "lead", "both"], weights=[50, 42, 8])[0]
+            pid = add_person(first, last, school, role)
+            background.append((pid, role, school_ids[school]))
 
         # ---- competitions ----
         judge_pool = JUDGE_NAMES[:]
         rnd.shuffle(judge_pool)
-        for spec in comp_specs(today):
+        specs = comp_specs(today)
+        for spec in specs:
             start = spec["start"]
             end = start + timedelta(days=spec["days"] - 1)
             reg_fee, ev_fee, late_fee = spec["fees"]
@@ -290,11 +406,17 @@ def build(path=None, today: date | None = None) -> dict:
                              (comp_id, f"J{j + 1}", name, f"JDG-{comp_id}-{j + 1}"))
 
         # ---- stage A for the live comp: other dancers registered, Maya not yet ----
-        lone_star_seed.set_default_levels(conn, rnd, ids)
-        ids.update(lone_star_seed.seed_lone_star(conn, rnd, ids))
+        # ---- careers: who dances what, with whom, each season (seed/careers.py) ----
+        careers = build_careers(background, rnd)
+        careers[ids["jordan"]] = Career(ids["jordan"], "lead", school_ids["Rice University"], 1, ["Latin", "Smooth"], {}, 0,
+                                        fixed={1: {"Latin": "Newcomer", "Smooth": "Bronze"},
+                                               0: lone_star_seed.JORDAN_LEVELS})
+        seasons = pair_seasons(careers, rnd)
+        lone_star_seed.set_default_levels(conn, rnd, ids, seasons[0], careers)
+        ids.update(lone_star_seed.seed_lone_star(conn, rnd, ids, seasons[0]))
 
-        # ---- past results (this season + one unclaimed registration last season) ----
-        hist = history_seed.seed_history(conn, rnd, ids)
+        # ---- past results over three seasons (careers, personas, Maya's scripted events) ----
+        hist = history_seed.seed_history(conn, rnd, ids, seasons, specs)
         ids["claimable_rid"] = hist["claimable_rid"]
         conn.execute("UPDATE notifications SET read_at=created_at")  # seeded history is old news
 
@@ -308,6 +430,7 @@ def build(path=None, today: date | None = None) -> dict:
             ("sim_clock", f"{ls_start}T10:55:00"),
             ("seeded_on", today.isoformat()),
         ])
+        conn.execute("INSERT INTO demo_state VALUES ('seed_ids', ?)", (json.dumps(ids),))
 
     return ids
 

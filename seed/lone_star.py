@@ -15,7 +15,7 @@ import random
 from core import registration as reg
 
 CORE_STYLES = ["Latin", "Smooth", "Rhythm", "Standard"]
-LEVEL_WEIGHTS = {"Newcomer": 18, "Bronze": 30, "Silver": 25, "Gold": 17, "Open": 10}
+LEVEL_WEIGHTS = {"Newcomer": 18, "Bronze": 30, "Silver": 25, "Gold": 15, "Novice": 6, "Pre-Champ": 4, "Championship": 2}
 MAYA_LEVELS = {"Latin": "Silver", "Smooth": "Silver", "Rhythm": "Bronze", "Standard": "Silver"}
 ALEX_LEVELS = {"Latin": "Silver", "Smooth": "Silver", "Rhythm": "Bronze", "Standard": "Silver"}
 JORDAN_LEVELS = {"Latin": "Bronze", "Smooth": "Silver"}
@@ -26,7 +26,6 @@ SOLO_SHARE = 0.45          # share of seeded dancers who also enter Solo Profici
 
 LEVEL_ORDER = list(LEVEL_WEIGHTS)
 ALL_FOUR_SHARE = 0.75   # most collegiate dancers enter all four core styles
-TWO_LEVEL_SHARE = 0.25  # some also dance one adjacent level in a style
 
 
 def _random_levels(rnd: random.Random, k: int | None = None) -> dict:
@@ -34,19 +33,6 @@ def _random_levels(rnd: random.Random, k: int | None = None) -> dict:
     n = k or (4 if rnd.random() < ALL_FOUR_SHARE else 3)
     styles = [s for s in CORE_STYLES if s in rnd.sample(CORE_STYLES, n)]
     return {s: rnd.choices(LEVEL_ORDER, weights=list(LEVEL_WEIGHTS.values()))[0] for s in styles}
-
-
-def _add_second_level(rnd: random.Random, levels: dict, avoid: dict) -> dict:
-    """Sometimes add an adjacent level in one style (never one listed in `avoid`, e.g. Latin: Silver)."""
-    if rnd.random() >= TWO_LEVEL_SHARE or not levels:
-        return levels
-    style = rnd.choice(list(levels))
-    i = LEVEL_ORDER.index(levels[style])
-    options = [LEVEL_ORDER[j] for j in (i - 1, i + 1) if 0 <= j < len(LEVEL_ORDER)
-               and LEVEL_ORDER[j] not in avoid.get(style, ())]
-    if options:
-        levels = {**levels, style: sorted([levels[style], rnd.choice(options)], key=LEVEL_ORDER.index)}
-    return levels
 
 
 # Extra dancers who wait in the TBA pool at Lone Star.
@@ -86,38 +72,25 @@ def _seed_pool(conn, comp_id: int) -> list[str]:
     return rids
 
 
-def set_default_levels(conn, rnd: random.Random, ids: dict) -> None:
-    """Every dancer gets default levels (Register step 1 prefill)."""
+def set_default_levels(conn, rnd: random.Random, ids: dict, couples_now=None, careers=None) -> None:
+    """Every dancer gets default levels (Register step 1 prefill): this season's couple levels when they
+    have a partner, else their career level, else random."""
+    from seed.careers import LEVELS as CAREER_LEVELS
+    from seed.personas import PERSONAS
+
+    now = {}
+    for c in couples_now or []:
+        lv = {s: v for s, v in c.levels.items()}
+        now[c.lead], now[c.follow] = lv, lv
+    for k, p in PERSONAS.items():
+        now[ids[k]] = now[ids[f"{k}_partner"]] = p["seasons"].get(0, p["lone_star"])
     for (pid,) in conn.execute("SELECT profile_id FROM dancer_profiles WHERE is_organizer=0").fetchall():
-        levels = {ids["maya"]: MAYA_LEVELS, ids["alex"]: ALEX_LEVELS, ids["jordan"]: JORDAN_LEVELS}.get(pid)
+        levels = {ids["maya"]: MAYA_LEVELS, ids["alex"]: ALEX_LEVELS, ids["jordan"]: JORDAN_LEVELS}.get(pid) or now.get(pid)
+        if levels is None and careers and pid in careers:
+            c = careers[pid]
+            levels = {s: CAREER_LEVELS[c.rank(s, 0) - 1] for s in c.styles if c.rank(s, 0)}
         conn.execute("UPDATE dancer_profiles SET default_levels_json=? WHERE profile_id=?",
                      (json.dumps(levels or _random_levels(rnd)), pid))
-
-
-def _pair_couples(conn, rnd: random.Random, exclude: set[int]) -> list[tuple[int, int]]:
-    """(lead, follow) couples, mostly same school, from dancers not in `exclude`."""
-    rows = conn.execute(
-        "SELECT profile_id, school_id, role_pref FROM dancer_profiles WHERE is_organizer=0 ORDER BY profile_id"
-    ).fetchall()
-    by_school: dict[int, dict[str, list[int]]] = {}
-    for pid, school, role in rows:
-        if pid in exclude:
-            continue
-        by_school.setdefault(school, {"lead": [], "follow": [], "both": []})[role].append(pid)
-    couples, spare_leads, spare_follows = [], [], []
-    for pools in by_school.values():
-        leads, follows, both = pools["lead"][:], pools["follow"][:], pools["both"][:]
-        rnd.shuffle(leads), rnd.shuffle(follows)
-        while both:  # 'both' dancers fill the short side
-            (leads if len(leads) < len(follows) else follows).append(both.pop())
-        while leads and follows:
-            couples.append((leads.pop(), follows.pop()))
-        spare_leads += leads
-        spare_follows += follows
-    rnd.shuffle(spare_leads), rnd.shuffle(spare_follows)
-    while spare_leads and spare_follows:  # a few cross-school couples
-        couples.append((spare_leads.pop(), spare_follows.pop()))
-    return couples
 
 
 def _register_paid(conn, pid: int, comp_id: int, role: str, levels: dict) -> str:
@@ -126,9 +99,36 @@ def _register_paid(conn, pid: int, comp_id: int, role: str, levels: dict) -> str
     return rid
 
 
-def seed_lone_star(conn, rnd: random.Random, ids: dict) -> dict:
+def _choose_couples(rnd: random.Random, couples, exclude: set[int], total: int = 56) -> list[tuple[int, int, dict]]:
+    """This season's couples who attend Lone Star, at their career levels (core styles only), with the
+    worked fields fixed: exactly 14 other couples in Silver Latin, at least 12 in Silver Smooth."""
+    def core(levels):
+        return {s: v for s, v in levels.items() if s in CORE_STYLES}
+
+    cands = [(c.lead, c.follow, core(c.levels)) for c in couples if not ({c.lead, c.follow} & exclude) and core(c.levels)]
+    rnd.shuffle(cands)
+    silver = [c for c in cands if "Silver" in reg.level_list(c[2], "Latin")]
+    others = [c for c in cands if "Silver" not in reg.level_list(c[2], "Latin")]
+    while len(silver) < SILVER_CHA_CHA_OTHERS and others:  # move up a Bronze/Gold Latin couple if needed
+        lead, follow, lv = others.pop()
+        silver.append((lead, follow, {**lv, "Latin": "Silver"}))
+    chosen = [(l, f, {**lv, "Latin": "Silver"}) for l, f, lv in silver[:SILVER_CHA_CHA_OTHERS]]
+    smooth = [c for c in others if "Silver" in reg.level_list(c[2], "Smooth")]
+    rest = [c for c in others if c not in smooth]
+    while len(smooth) < SILVER_SMOOTH_OTHERS and rest:
+        lead, follow, lv = rest.pop()
+        smooth.append((lead, follow, {**lv, "Smooth": "Silver"}))
+    chosen += smooth[:SILVER_SMOOTH_OTHERS]
+    chosen += rest[: max(0, total - len(chosen))]
+    return chosen
+
+
+def seed_lone_star(conn, rnd: random.Random, ids: dict, couples_now=None) -> dict:
+    from seed.personas import PERSONAS
+
     comp_id = ids["lone_star"]
     out = {}
+    personas = {ids[k] for k in PERSONAS} | {ids[f"{k}_partner"] for k in PERSONAS}
 
     # Alex first so he can take back number 214.
     alex_rid = _register_paid(conn, ids["alex"], comp_id, "lead", ALEX_LEVELS)
@@ -136,21 +136,9 @@ def seed_lone_star(conn, rnd: random.Random, ids: dict) -> dict:
     jordan_rid = _register_paid(conn, ids["jordan"], comp_id, "lead", JORDAN_LEVELS)
     out.update(alex_rid=alex_rid, jordan_rid=jordan_rid)
 
-    couples = _pair_couples(conn, rnd, exclude={ids["maya"], ids["alex"], ids["jordan"]})
-    couples = couples[:56]
+    picked = _choose_couples(rnd, couples_now or [], exclude={ids["maya"], ids["alex"], ids["jordan"]} | personas)
     regs: dict[int, str] = {}
-    for i, (lead, follow) in enumerate(couples):
-        levels = _random_levels(rnd)
-        if i < SILVER_CHA_CHA_OTHERS:
-            levels["Latin"] = "Silver"
-        elif levels.get("Latin") == "Silver":
-            levels["Latin"] = rnd.choice(["Bronze", "Gold"])
-        silver_smooth = SILVER_CHA_CHA_OTHERS <= i < SILVER_CHA_CHA_OTHERS + SILVER_SMOOTH_OTHERS
-        if silver_smooth:
-            levels["Smooth"] = "Silver"
-        # Keep the worked Silver Latin field exact: only the first 14 couples dance Silver Latin.
-        levels = _add_second_level(rnd, levels, avoid={"Latin": ("Silver",)} if i >= SILVER_CHA_CHA_OTHERS else
-                                   {"Latin": LEVEL_ORDER})
+    for lead, follow, levels in picked:
         lrid = _register_paid(conn, lead, comp_id, "lead", levels)
         frid = _register_paid(conn, follow, comp_id, "follow", levels)
         regs[lead], regs[follow] = lrid, frid
@@ -159,9 +147,31 @@ def seed_lone_star(conn, rnd: random.Random, ids: dict) -> dict:
             for row in group["rows"]:
                 reg.add_entry(conn, lrid, row["event_id"], "partner", frid, role="lead", notify_partner=False)
 
+    # Demo personas 1, 3 and 4 are registered too (persona 4 only for Solo Proficiency: no CW/NC here).
+    for key, p in PERSONAS.items():
+        me, partner = ids[key], ids[f"{key}_partner"]
+        solo_only = set(p.get("solo_only", []))
+        couple_levels = {s: v for s, v in p["lone_star"].items() if s not in solo_only}
+        solo_levels = {s: v for s, v in p["lone_star"].items() if s in solo_only}
+        if couple_levels:
+            lead, follow = (partner, me) if p["role"] == "follow" else (me, partner)
+            lrid = _register_paid(conn, lead, comp_id, "lead", couple_levels)
+            frid = _register_paid(conn, follow, comp_id, "follow", couple_levels)
+            regs[lead], regs[follow] = lrid, frid
+            for group in reg.list_events(conn, comp_id, lrid):
+                for row in group["rows"]:
+                    reg.add_entry(conn, lrid, row["event_id"], "partner", frid, role="lead", notify_partner=False)
+        if solo_levels:
+            rid = _register_paid(conn, me, comp_id, p["role"], solo_levels)
+            for group in reg.list_events(conn, comp_id, rid):
+                for row in group["rows"][:2]:
+                    if row["solo_event_id"]:
+                        reg.add_entry(conn, rid, row["solo_event_id"], "solo")
+            regs[me] = rid
+
     # Some dancers also enter Solo Proficiency events (separate, role-specific events).
     for pid, rid in regs.items():
-        if rnd.random() >= SOLO_SHARE:
+        if pid in personas or rnd.random() >= SOLO_SHARE:
             continue
         solos = [r["solo_event_id"] for g in reg.list_events(conn, comp_id, rid) for r in g["rows"] if r["solo_event_id"]]
         for ev in rnd.sample(solos, min(len(solos), rnd.randint(1, 3))):

@@ -175,6 +175,14 @@ Results and adapter
 - Rounds are posted only when danced: Post Callbacks runs Floor A to the finals block; Post Finals runs through the Silver Latin Cha Cha final, so the Rumba final is not posted yet.
 - Past comps use 5 judges; Lone Star uses 7.
 
+History, personas and levels
+- Levels: Newcomer, Bronze, Silver, Gold, Novice, Pre-Champ, Championship (Country Western and Night Club top out at Gold; Solo Proficiency is Bronze to Gold).
+- Background dancers have careers over three seasons (seed/careers.py): start season, styles, starting level and pace of moving up; couples form per season, mostly within school, and usually keep their partner. Lone Star and every past comp use the couple's level for that season.
+- Past comps: 3 this season, 5 last season, 3 the season before. Sizes: small (straight finals), medium, large (first rounds of 40+ couples, 24 recalled to the quarterfinal).
+- Personas (seed/personas.py): 1 beginner Ellie Navarro, 2 intermediate Maya Chen (scripted; Bronze freshman season added), 3 experienced Camila Ortega (9 comps, Bronze to Novice, now Latin and Rhythm), 4 niche Jasmine Ruiz (Solo Proficiency, Country Western, Night Club). A per-style strength bias in the mock tabulator makes their results consistent.
+- Profile adds All seasons, Level Progression (step chart and levels-by-season table) and Season Results (every event, finals or not).
+- The full build is cached per day and code version in data/cache/ and copied for Reset, private rooms and tests.
+
 Sharing
 - The app seeds itself on first start and re-dates the data once per session when it was seeded on an earlier day (needed for Streamlit Community Cloud).
 - Private demo rooms: `?room=<code>` selects `data/rooms/<code>.db`, so several presenters can demo from one link without affecting each other; the plain link is the shared demo.

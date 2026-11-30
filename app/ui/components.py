@@ -435,7 +435,8 @@ def matrix_grid(matrix: dict, levels_by_style: dict) -> str:
         for x in lv:
             if x not in all_levels:
                 all_levels.append(x)
-    head = "".join(f"<th>{e(l[:3] if l != 'Newcomer' else 'New')}</th>" for l in all_levels)
+    short = {"Newcomer": "New", "Championship": "Chp", "Pre-Champ": "Pre"}
+    head = "".join(f"<th>{e(short.get(l, l[:3]))}</th>" for l in all_levels)
     rows = []
     for style, lv in levels_by_style.items():
         cells = []

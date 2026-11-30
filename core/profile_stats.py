@@ -9,7 +9,12 @@ import sqlite3
 from core import clock
 
 
+ALL_SEASONS = "All seasons"
+
+
 def _season_bounds(conn: sqlite3.Connection, season: str | None):
+    if season == ALL_SEASONS:
+        return "0000-01-01", "9999-12-31", ALL_SEASONS
     if season:
         start_year = int(season[:4])
         return f"{start_year}-08-01", f"{start_year + 1}-07-31", season
@@ -72,7 +77,8 @@ _MY_RESULTS = """
 
 
 def seasons(conn, profile_id: int) -> list[str]:
-    """Seasons with any registration for this dancer, newest first (always includes the current one)."""
+    """Seasons with any registration for this dancer, newest first (always includes the current one).
+    The profile adds an "All seasons" option on top of these."""
     labels = {clock.season_of(clock.today(conn))[2]}
     for (d,) in conn.execute("SELECT c.start_date FROM registrations r JOIN competitions c USING(comp_id) WHERE r.profile_id=?",
                              (profile_id,)):
@@ -140,3 +146,88 @@ def recent_comps(conn, profile_id: int, season: str | None = None) -> list[dict]
         q += " AND c.start_date BETWEEN ? AND ?"
         args += [start, end]
     return [dict(r) for r in conn.execute(q + " GROUP BY c.comp_id ORDER BY c.start_date DESC", args)]
+
+
+# ---------------------------------------------------------------------------
+# Level progression and season results (screen 10, all seasons)
+# ---------------------------------------------------------------------------
+
+LEVEL_ORDER = ["Newcomer", "Bronze", "Silver", "Gold", "Novice", "Pre-Champ", "Championship"]
+STYLE_ORDER = ["Latin", "Smooth", "Rhythm", "Standard", "Country Western", "Night Club"]
+
+
+def level_history(conn, profile_id: int) -> list[dict]:
+    """One row per competition the dancer has danced (started comps only): the levels they entered in
+    each style there (from their actual entries, so a registration level with no entries is ignored)."""
+    today = clock.today(conn).isoformat()
+    rows = conn.execute(
+        """
+        SELECT c.comp_id, c.name, c.start_date, s.name AS style, l.name AS level
+        FROM registrations r JOIN competitions c USING(comp_id)
+        JOIN entries en ON (en.lead_registration_id = r.registration_id OR en.follow_registration_id = r.registration_id)
+        JOIN events ev ON ev.event_id = en.event_id JOIN styles s ON s.style_id = ev.style_id
+        JOIN levels l ON l.level_id = ev.level_id
+        WHERE r.profile_id = ? AND en.status != 'scratched' AND c.start_date <= ?
+        GROUP BY c.comp_id, s.name, l.name ORDER BY c.start_date
+        """, (profile_id, today)).fetchall()
+    comps: dict = {}
+    for comp_id, name, start, style, level in rows:
+        d = comps.setdefault(comp_id, {"comp_id": comp_id, "comp": name, "date": start,
+                                       "season": clock.season_of(clock.parse(start).date())[2], "levels": {}})
+        d["levels"].setdefault(style, []).append(level)
+    for d in comps.values():
+        for style in d["levels"]:
+            d["levels"][style] = sorted(set(d["levels"][style]), key=LEVEL_ORDER.index)
+    return sorted(comps.values(), key=lambda d: d["date"])
+
+
+def levels_by_season(conn, profile_id: int) -> dict:
+    """{"styles": [...], "rows": [{"season", style: "Bronze/Silver" or ""}]} newest season first."""
+    hist = level_history(conn, profile_id)
+    styles = [s for s in STYLE_ORDER if any(s in h["levels"] for h in hist)]
+    seasons: dict = {}
+    for h in hist:
+        row = seasons.setdefault(h["season"], {})
+        for s, lv in h["levels"].items():
+            row.setdefault(s, set()).update(lv)
+    rows = []
+    for season in sorted(seasons, reverse=True):
+        r = {"season": season}
+        for s in styles:
+            names = sorted(seasons[season].get(s, set()), key=LEVEL_ORDER.index)
+            r[s] = "/".join(names)
+        rows.append(r)
+    return {"styles": styles, "rows": rows}
+
+
+def progression_points(conn, profile_id: int, style: str) -> list[dict]:
+    """Highest level danced in one style at each comp, oldest first (for the step chart)."""
+    out = []
+    for h in level_history(conn, profile_id):
+        lv = h["levels"].get(style)
+        if lv:
+            out.append({"comp": h["comp"], "date": h["date"], "rank": LEVEL_ORDER.index(lv[-1]) + 1,
+                        "label": "/".join(lv)})
+    return out
+
+
+def season_results(conn, profile_id: int, season: str | None = None) -> list[dict]:
+    """Every entry of the dancer in the season, grouped by comp (newest first), finals or not."""
+    from core import results
+
+    start, end, _ = _season_bounds(conn, season)
+    today = clock.today(conn).isoformat()
+    groups: dict = {}
+    for comp_id, name, cdate, entry in [(r[0], r[1], r[2], r[3:]) for r in conn.execute(
+            """
+            SELECT DISTINCT c.comp_id, c.name, c.start_date, en.entry_id
+            FROM registrations r JOIN competitions c USING(comp_id)
+            JOIN entries en ON (en.lead_registration_id = r.registration_id OR en.follow_registration_id = r.registration_id)
+            WHERE r.profile_id = ? AND en.status != 'scratched' AND c.start_date BETWEEN ? AND ? AND c.start_date <= ?
+            """, (profile_id, start, end, today))]:
+        e = conn.execute("SELECT * FROM entries WHERE entry_id=?", (entry[0],)).fetchone()
+        g = groups.setdefault(comp_id, {"comp_id": comp_id, "comp": name, "date": cdate, "rows": []})
+        g["rows"].append(results.entry_summary(conn, e))
+    for g in groups.values():
+        g["rows"].sort(key=lambda r: (r["status"] == "pending", r["sort"]))
+    return sorted(groups.values(), key=lambda g: g["date"], reverse=True)
