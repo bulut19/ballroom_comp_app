@@ -33,7 +33,11 @@ if not db.db_path().exists():
 organizer = router.is_organizer_view()
 router.init("demo_control" if organizer else "home")
 
-# Logged-in persona (demo "log in as"; no real auth).
+# Logged-in persona (demo "log in as"; no real auth). After Reset Demo Scenario the database is rebuilt,
+# so a persona created during the demo may no longer exist: fall back to the default persona.
+if "profile_id" in st.session_state and not db.get_dancer(st.session_state.profile_id):
+    del st.session_state["profile_id"]
+    router.nav_to("demo_control" if organizer else "home")
 if "profile_id" not in st.session_state:
     if organizer:
         st.session_state.profile_id = db.get_organizer()["profile_id"]
@@ -62,6 +66,11 @@ PAGES = {
 # Toasts queued by the notification watcher (below) show on the next full run.
 for title, body in st.session_state.pop("pending_toasts", []):
     st.toast(f"**{title}** \u00b7 {body}", icon=":material/notifications:")
+
+# A page opened before Reset Demo Scenario may point at a comp or event that no longer exists.
+if (router.param("comp_id") and not db.get_comp(router.param("comp_id"))) or \
+        (router.param("event_id") and not db.event_exists(router.param("event_id"))):
+    router.nav_to("demo_control" if organizer else "home")
 
 page = st.session_state.page
 if page in PAGES:

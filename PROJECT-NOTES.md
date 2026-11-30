@@ -140,3 +140,38 @@ If the team has extra designs for any of these, add them to `docs/design/` and t
 - Adapter boundary: pages never read source data directly. A MockAdapter maps a fake O2CM-style export into the canonical SQLite schema.
 - Verify profile totals against a hand-counted dancer.
 - Never commit secrets or real personal data.
+
+## 12. Decisions made while building (v1.5, approved at the phase checkpoints)
+
+Data and scenario
+- The TBA entry in the demo is **Silver Smooth Waltz** (not Bronze): Maya is Smooth Silver and sign-up only offers the registered level per style.
+- Lone Star is seeded at today + 2 days. Stage A uses the real clock; stages B and C use a simulated comp-day clock in `demo_state`. Comp status (upcoming/live/past) is always derived from the clock.
+- Season counters with the canonical entries: before Lone Star results 3 comps, 14 events, 2 finals, 0 podiums; after Post Finals 4, 18, 3, 1. "Finals" = entries with a published final place. Extra entries made during the demo change the counts honestly.
+- The "another confirmed event advanced from the quarterfinal" target is **Silver Smooth Foxtrot** (with Alex). Its semifinal is danced before Post Callbacks, so its card shows the semifinal; the quarterfinal advance is on its detail page.
+- The chart for Silver Latin Cha Cha has 3 points (Autumn 5th of 9, Hill Country 4th of 11, Lone Star 3rd of 15). Gulf Coast (semifinal) has no point but is in the table.
+- If the operator skips Maya's sign-up, Start Next Heat creates her canonical entries (labeled in Demo Control).
+- Unclaimed last-season registration `SBC-0001` (Spring Bluebonnet) exists for the claim flow.
+- Six extra fake dancers seed the TBA pool with same-school traps and a lead/follow imbalance.
+
+Sign-up and entries
+- **Solo\*** is an add-on chip: a dance row holds one couples entry (With Partner or TBA) plus an optional Solo Proficiency entry. Needed to reach 20 events.
+- The partner is picked once per style (account code or name) and applied to that style's rows.
+- An unregistered named partner gets a pending registration (`registered_by` = the dancer) and a notification; they pay for themselves.
+- Partner FYIs are combined into one unread notification per partner.
+- Same-heat conflict checks run in TBA matching and the heat-list builder (heats exist only after registration closes).
+
+Matching and live day
+- Level rule: the couple dances at the higher partner's level or one above it; nobody dances below their level.
+- Demo Control auto-accepts proposals for everyone except Maya (toggle in Demo Control).
+- Proposal window 24 hours, capped at the TBA deadline.
+- Heat list: Floor A Latin and Smooth, Floor B Rhythm and Standard; solos on their style's floor. Floor A numbers 1..N with the anchors at heats 45/47/61; Floor B starts at 501. Morning: first rounds and straight finals; afternoon: semifinals, then finals.
+- "Heats away" counts heats that must finish before yours (Heat 46 on the floor -> Heat 47 is 1 away).
+
+Results and adapter
+- Results enter only through `core/adapters/mock.py` (mock tabulator -> `mock_source_*` -> MockAdapter). The mock tabulator uses the single-dance Skating System so published places are consistent; the app shows published places only.
+- Rounds are posted only when danced: Post Callbacks runs Floor A to the finals block; Post Finals runs through the Silver Latin Cha Cha final, so the Rumba final is not posted yet.
+- Past comps use 5 judges; Lone Star uses 7.
+
+UI
+- Streamlit cannot place widgets inside HTML, so design cards are made clickable with an invisible full-size button; bottom-of-page expanders were replaced with toggles.
+- Create Account was added (school verified by email domain, demo domains end in `.example`).
