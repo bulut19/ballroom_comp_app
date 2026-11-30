@@ -283,3 +283,81 @@ def notification_card(n: dict, when: str) -> str:
     return (f'<div class="notification{" unread" if unread else ""}"><div class="notif-icon">'
             f'{icon(NOTIF_ICONS.get(n["type"], "bell"))}</div><div><b>{e(title)}</b>'
             f'<p>{e(n["payload"].get("body", ""))}</p><small>{e(when)}</small></div>{dot}</div>')
+
+
+# ---------------------------------------------------------------------------
+# Schedule pieces (screen 07)
+# ---------------------------------------------------------------------------
+
+def hm(t) -> str:
+    return t.strftime("%-I:%M %p")
+
+
+def confidence_text(tier: str, offset: float) -> str:
+    """'+12 MIN CONFIRMED' / 'ON TIME · CONFIRMED' / '+8 MIN LIKELY' / 'SCHEDULED · NOT LIVE'."""
+    if tier == "scheduled":
+        return "SCHEDULED · NOT LIVE"
+    mins = round(offset)
+    head = f"+{mins} MIN" if mins > 0 else "ON TIME"
+    return f"{head} {tier.upper()}" if mins > 0 else f"{head} · {tier.upper()}"
+
+
+def livebar(ring: dict, stage: str) -> str:
+    """Ring status banner: Confirmed (green), Likely (amber), Scheduled / not live (soft)."""
+    name = ring["ring"].upper()
+    if ring["tier"] == "confirmed":
+        right = f"Running +{round(ring['offset'])} min behind" if ring["offset"] >= 1 else "On time"
+        if ring.get("current"):
+            right += f" · Heat {ring['current']} on floor"
+        return f'<div class="livebar">{icon("clock")} <b>LIVE DEMO · {e(name)}</b><span>{e(right)}</span></div>'
+    if ring["tier"] == "likely":
+        return (f'<div class="livebar likely">{icon("clock")} <b>LIKELY · {e(name)}</b>'
+                f'<span>~{round(ring["offset"])} min behind (results posting late)</span></div>')
+    return (f'<div class="livebar soft">{icon("clock")} <b>SCHEDULED · {e(name)}</b>'
+            f'<span>Not live · scheduled times</span></div>')
+
+
+def next_heat_card(item: dict) -> str:
+    tier, off = item["tier"], item["offset"]
+    if item["status"] == "started":
+        upper = "ON THE FLOOR NOW"
+    elif item["heats_away"] is not None:
+        n = item["heats_away"]
+        upper = f"UP NEXT · {n} HEAT{'S' if n != 1 else ''} AWAY"
+    else:
+        upper = "UP NEXT"
+    small = "estimated" if tier != "scheduled" else "scheduled · not live"
+    detail = " · ".join(x for x in (f"Heat {item['heat_number']}", item["ring"], item.get("detail")) if x)
+    color = {"confirmed": "#b2edbb", "likely": "#f3cf9b", "scheduled": "#e9cdf1"}[tier]
+    return (f'<div class="nextheat"><div class="muted-upper">{e(upper)}</div>'
+            f'<div class="bigtime">{e(hm(item["eta"]))} <small>{e(small)}</small></div>'
+            f'<h3>{e(item["label"])}</h3><p>{e(detail)}</p><div class="hr"></div>'
+            f'<div class="splittext"><span>Originally {e(hm(item["scheduled"]))}</span>'
+            f'<b style="color:{color}">{e(confidence_text(tier, off))}</b></div></div>')
+
+
+def schedule_row(item: dict, selected: bool = False, show_mine: bool = False) -> str:
+    if item["kind"] == "break":
+        return (f'<div class="schedule-row"><div class="timecol">{e(hm(item["scheduled"]))}</div>'
+                f'<div><b>{e(item["label"])}</b><small>{e(item["ring"])} · {round(item["duration_min"])} min</small></div></div>')
+    num = f"Heat {item['heat_number']}"
+    if item["status"] == "ended":
+        status = "Completed"
+    elif item["status"] == "started":
+        status = "On the floor now"
+    elif item.get("presumed_done"):
+        status = "Scheduled earlier · not live"
+    elif item["tier"] == "scheduled":
+        status = f"{item['ring']} · scheduled, not live"
+    elif item["offset"] >= 1:
+        status = f"Now estimated {item['eta'].strftime('%-I:%M')} ({item['tier']})"
+    else:
+        status = f"On time ({item['tier']})"
+    parts = [num, status]
+    if item.get("later_round"):
+        parts.insert(1, f"{item['round_name']} · if recalled")
+    if item.get("pending_partner") and item["status"] == "scheduled":
+        parts = [num, "Pending partner"]
+    mine = f" {pill('You', 'lav')}" if show_mine and item.get("mine") else ""
+    return (f'<div class="schedule-row{" selected" if selected else ""}"><div class="timecol">{e(hm(item["scheduled"]))}</div>'
+            f'<div><b>{e(item["label"])}{mine}</b><small>{e(" · ".join(parts))}</small></div></div>')
