@@ -43,12 +43,16 @@ Re-run the seed command any time to reset the database. Tests: `python -m pytest
 - Phase 5 (results and profile): mock tabulator + adapter, Results list, Round & Final Results
   (per-judge recalls, BCE callback sheets, final scoresheet, About Scoring), My Profile with
   finishing-place chart (no percentile), placement table, recent competitions, claim past results.
+- Phase 6 (organizer wizard and polish): Setup Wizard (basics, styles x levels x dances matrix with
+  templates and copy-from-comp, rings and day plan with auto-draft, judges and rules, preview and
+  publish to the directory), create account with school verified by email domain, end-to-end test.
 
 ## Demo stages
 
 - **A, pre-comp** (real clock): registration open, heat list not published.
 - **B, comp day** (simulated clock): first *Start Next Heat* publishes the heat list and starts the
   day at Heat 45 (10:52, Floor A); each press ends the heat on the floor and starts the next.
+- Demo school emails use the reserved `.example` domain (e.g. `you@utexas.example`).
 - **C, results posted**: *Post Callbacks* runs Floor A to the afternoon finals and posts every danced
   callback round; *Post Finals* runs through the Silver Latin Cha Cha final and posts everything
   danced so far (rounds not yet danced stay unposted).

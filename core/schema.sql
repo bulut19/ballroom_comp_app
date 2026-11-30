@@ -428,3 +428,10 @@ CREATE TABLE IF NOT EXISTS mock_source_summary (
     posted_at   TEXT NOT NULL,
     PRIMARY KEY (comp_code, event_title, round_title, couple_no)
 );
+
+-- Setup Wizard step 3: rings per style, day start, lunch, heat length (JSON). The heat list
+-- itself is drafted from entries after registration closes (core/schedule.py).
+CREATE TABLE IF NOT EXISTS comp_schedule_config (
+    comp_id     INTEGER PRIMARY KEY REFERENCES competitions(comp_id),
+    config_json TEXT NOT NULL
+);
