@@ -147,7 +147,7 @@ def _partner_picker(reg, style, group, entries) -> None:
                 st.button("Change partner", key=f"pchg_{rid}_{style}",
                           on_click=lambda: st.session_state.__setitem__(f"pedit_{rid}_{style}", True))
             with c2, st.container(key=f"link_all_{style.replace(' ', '')}"):
-                st.button(f"Enter all {group['level']} {style}", key=f"pall_{rid}_{style}",
+                st.button(f"Enter all {group['level']} {group['style']}", key=f"pall_{rid}_{style}",
                           on_click=_select_all, args=(reg, style, group, entries))
             return
         q = st.text_input("Partner", key=f"pq_{rid}_{style}", label_visibility="collapsed",
@@ -238,12 +238,17 @@ def render() -> None:
     if not groups:
         ui.html(ui.placeholder("No eligible events", "Choose a level in at least one style on step 1."))
         return
-    style = ui.segmented(f"su_style_{reg['registration_id']}", [g["style"] for g in groups])
-    group = next(g for g in groups if g["style"] == style)
+    # One tab per registered (style, level); a second level in a style gets its own tab ("Gold Latin").
+    labels = [g["label"] for g in groups]
+    style = ui.segmented(f"su_style_{reg['registration_id']}", labels)
+    if style not in labels:  # levels changed on step 1
+        style = labels[0]
+        st.session_state[f"seg_value_su_style_{reg['registration_id']}"] = style
+    group = next(g for g in groups if g["label"] == style)
     entries = db.entries_by_dance(reg["registration_id"])
 
     c1, c2 = st.columns([3, 2], vertical_alignment="center")
-    c1.markdown(f'<div class="filterline" style="margin:0">{ui.e(group["level"])} {ui.e(style)}</div>',
+    c1.markdown(f'<div class="filterline" style="margin:0">{ui.e(group["level"])} {ui.e(group["style"])}</div>',
                 unsafe_allow_html=True)
     with c2, st.container(key="link_level"):
         st.button("Change level", key="su_change_level", on_click=router.go, args=("register",),

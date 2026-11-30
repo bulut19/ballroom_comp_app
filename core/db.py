@@ -384,6 +384,8 @@ def get_profile_stats(profile_id: int, season: str | None = None) -> dict:
 from core import registration as _reg  # noqa: E402
 
 EntryError = _reg.EntryError
+levels_text = _reg.levels_text
+level_list = _reg.level_list
 
 
 def register(profile_id, comp_id, role, age_division, levels) -> str:

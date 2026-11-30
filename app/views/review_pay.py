@@ -26,7 +26,7 @@ def render() -> None:
     ui.html(ui.step_bar(3))
 
     ui.html(ui.section_title("Your Registration", reg["registration_id"]))
-    levels = " · ".join(f"{s} {l}" for s, l in reg["levels"].items())
+    levels = db.levels_text(reg["levels"])
     ui.html(ui.listrow(f"{reg['first_name']} {reg['last_name']} · {reg['role'].title()}",
                        f"{reg['school']} · {reg['age_division']} · {levels}",
                        right=ui.pill(ui.money(price["registration_fee"]))))

@@ -21,14 +21,16 @@ RNG_SEED = 286
 # ---------------------------------------------------------------------------
 # Reference data (SPEC 3.11). Dance tuples: (name, minimum level rank).
 # ---------------------------------------------------------------------------
+# Collegiate norm: from Bronze up a level offers the style's full dance set (a dancer at Bronze Latin
+# usually enters Cha Cha, Rumba, Samba, Jive and Paso Doble); Newcomer offers a shorter set.
 STYLES = [
     # name, family, dances
-    ("Latin", "international", [("Cha Cha", 1), ("Rumba", 1), ("Samba", 2), ("Jive", 2), ("Paso Doble", 4)]),
+    ("Latin", "international", [("Cha Cha", 1), ("Rumba", 1), ("Samba", 2), ("Jive", 2), ("Paso Doble", 2)]),
     ("Smooth", "american", [("Waltz", 1), ("Tango", 1), ("Foxtrot", 2), ("Viennese Waltz", 2)]),
-    ("Rhythm", "american", [("Cha Cha", 1), ("Rumba", 1), ("Swing", 1), ("Bolero", 3), ("Mambo", 3)]),
-    ("Standard", "international", [("Waltz", 1), ("Tango", 2), ("Foxtrot", 2), ("Quickstep", 2), ("Viennese Waltz", 4)]),
+    ("Rhythm", "american", [("Cha Cha", 1), ("Rumba", 1), ("Swing", 1), ("Bolero", 2), ("Mambo", 2)]),
+    ("Standard", "international", [("Waltz", 1), ("Quickstep", 1), ("Tango", 2), ("Foxtrot", 2), ("Viennese Waltz", 2)]),
     ("Country Western", "social", [("Two Step", 1), ("Cha Cha", 1), ("Polka", 1), ("Waltz", 2),
-                                   ("East Coast Swing", 2), ("Triple Two", 4)]),
+                                   ("East Coast Swing", 2), ("Triple Two", 2)]),
     ("Night Club", "social", [("Nightclub Two-Step", 1), ("Salsa", 1), ("Bachata", 1), ("Merengue", 1),
                               ("Hustle", 2), ("West Coast Swing", 2)]),
 ]

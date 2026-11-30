@@ -24,9 +24,29 @@ SILVER_SMOOTH_OTHERS = 12  # Silver Smooth Foxtrot gets a quarterfinal once Maya
 SOLO_SHARE = 0.45          # share of seeded dancers who also enter Solo Proficiency events
 
 
+LEVEL_ORDER = list(LEVEL_WEIGHTS)
+ALL_FOUR_SHARE = 0.75   # most collegiate dancers enter all four core styles
+TWO_LEVEL_SHARE = 0.25  # some also dance one adjacent level in a style
+
+
 def _random_levels(rnd: random.Random, k: int | None = None) -> dict:
-    styles = rnd.sample(CORE_STYLES, k or rnd.randint(3, 4))
-    return {s: rnd.choices(list(LEVEL_WEIGHTS), weights=list(LEVEL_WEIGHTS.values()))[0] for s in styles}
+    """One level per style; most dancers do all four core styles, the rest three."""
+    n = k or (4 if rnd.random() < ALL_FOUR_SHARE else 3)
+    styles = [s for s in CORE_STYLES if s in rnd.sample(CORE_STYLES, n)]
+    return {s: rnd.choices(LEVEL_ORDER, weights=list(LEVEL_WEIGHTS.values()))[0] for s in styles}
+
+
+def _add_second_level(rnd: random.Random, levels: dict, avoid: dict) -> dict:
+    """Sometimes add an adjacent level in one style (never one listed in `avoid`, e.g. Latin: Silver)."""
+    if rnd.random() >= TWO_LEVEL_SHARE or not levels:
+        return levels
+    style = rnd.choice(list(levels))
+    i = LEVEL_ORDER.index(levels[style])
+    options = [LEVEL_ORDER[j] for j in (i - 1, i + 1) if 0 <= j < len(LEVEL_ORDER)
+               and LEVEL_ORDER[j] not in avoid.get(style, ())]
+    if options:
+        levels = {**levels, style: sorted([levels[style], rnd.choice(options)], key=LEVEL_ORDER.index)}
+    return levels
 
 
 # Extra dancers who wait in the TBA pool at Lone Star.
@@ -128,15 +148,16 @@ def seed_lone_star(conn, rnd: random.Random, ids: dict) -> dict:
         silver_smooth = SILVER_CHA_CHA_OTHERS <= i < SILVER_CHA_CHA_OTHERS + SILVER_SMOOTH_OTHERS
         if silver_smooth:
             levels["Smooth"] = "Silver"
+        # Keep the worked Silver Latin field exact: only the first 14 couples dance Silver Latin.
+        levels = _add_second_level(rnd, levels, avoid={"Latin": ("Silver",)} if i >= SILVER_CHA_CHA_OTHERS else
+                                   {"Latin": LEVEL_ORDER})
         lrid = _register_paid(conn, lead, comp_id, "lead", levels)
         frid = _register_paid(conn, follow, comp_id, "follow", levels)
         regs[lead], regs[follow] = lrid, frid
+        # Collegiate norm: a couple dancing a style at a level enters every dance offered at that level.
         for group in reg.list_events(conn, comp_id, lrid):
             for row in group["rows"]:
-                must = (i < SILVER_CHA_CHA_OTHERS and group["style"] == "Latin" and row["dance"] in ("Cha Cha", "Rumba")) \
-                    or (silver_smooth and group["style"] == "Smooth" and row["dance"] in ("Foxtrot", "Waltz"))
-                if must or rnd.random() < 0.72:
-                    reg.add_entry(conn, lrid, row["event_id"], "partner", frid, role="lead", notify_partner=False)
+                reg.add_entry(conn, lrid, row["event_id"], "partner", frid, role="lead", notify_partner=False)
 
     # Some dancers also enter Solo Proficiency events (separate, role-specific events).
     for pid, rid in regs.items():

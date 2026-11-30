@@ -62,3 +62,36 @@ def test_save_toggle_and_filters(temp_db):
     cw = db.list_comps(status="upcoming", filters={"style": "Country Western"})
     assert ids["lone_star"] not in [c["comp_id"] for c in cw]
     assert [c["name"] for c in db.list_comps(query="boulder")] == ["Rocky Mountain Collegiate"]
+
+
+def test_seeded_couples_enter_every_dance_at_their_levels(temp_db):
+    """Collegiate norm: a couple dancing a style at a level enters all dances offered at that level;
+    most dance all four core styles, and some also dance a second, adjacent level."""
+    import json
+
+    ids = generate_data.build()
+    conn = db.connect()
+    try:
+        regs = conn.execute(
+            "SELECT r.registration_id, r.levels_json FROM registrations r WHERE r.comp_id=? AND r.role='lead' "
+            "AND r.profile_id NOT IN (?, ?) AND EXISTS (SELECT 1 FROM entries e WHERE e.lead_registration_id = r.registration_id "
+            "AND e.follow_registration_id IS NOT NULL)", (ids["lone_star"], ids["alex"], ids["jordan"])).fetchall()
+        assert len(regs) > 40
+        two_level = 0
+        four_styles = 0
+        for rid, levels_json in regs:
+            levels = json.loads(levels_json)
+            four_styles += len(levels) == 4
+            for style, lv in levels.items():
+                names = [lv] if isinstance(lv, str) else lv
+                two_level += len(names) == 2
+                for name in names:
+                    offered, entered = conn.execute(
+                        "SELECT COUNT(*), SUM(EXISTS (SELECT 1 FROM entries e WHERE e.event_id = ev.event_id "
+                        "AND e.lead_registration_id = ? AND e.status != 'scratched')) FROM events ev "
+                        "JOIN styles s USING(style_id) JOIN levels l USING(level_id) WHERE ev.comp_id=? "
+                        "AND s.name=? AND l.name=? AND ev.is_solo_proficiency=0", (rid, ids["lone_star"], style, name)).fetchone()
+                    assert offered == entered, (rid, style, name)
+        assert four_styles / len(regs) > 0.5 and two_level > 0
+    finally:
+        conn.close()

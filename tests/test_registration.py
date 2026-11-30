@@ -34,7 +34,7 @@ def test_eligibility_is_registered_level_only(world):
     ids, rid, groups = world
     assert [g for g in groups] == ["Latin", "Smooth", "Rhythm", "Standard"]
     assert groups["Rhythm"]["level"] == "Bronze"
-    assert [r["dance"] for r in groups["Latin"]["rows"]] == ["Cha Cha", "Rumba", "Samba", "Jive"]
+    assert [r["dance"] for r in groups["Latin"]["rows"]] == ["Cha Cha", "Rumba", "Samba", "Jive", "Paso Doble"]
     conn = db.connect()
     bronze_latin = conn.execute(
         "SELECT event_id FROM events WHERE comp_id=? AND name='Collegiate Bronze Latin Cha Cha'",
@@ -142,7 +142,7 @@ def test_twenty_events_price_and_pay(world):
                 db.set_dance(rid, r["event_id"], "tba")
             elif style != "Standard":
                 db.set_dance(rid, r["event_id"], "partner", partner_profile_id=ids["alex"])
-            if r["solo_event_id"] and style in ("Latin", "Standard") or (style == "Rhythm" and r["dance"] == "Swing"):
+            if r["solo_event_id"] and style == "Latin" or (style == "Rhythm" and r["dance"] == "Swing"):
                 db.set_solo(rid, r["event_id"], r["solo_event_id"])
     price = db.price_order(rid)
     assert len(price["lines"]) == 20
@@ -152,7 +152,7 @@ def test_twenty_events_price_and_pay(world):
     assert db.get_registration(rid)["status"] == "paid"
     assert db.price_order(rid)["due"] == 0
     # Adding an event after paying leaves a balance for a second test-mode order.
-    db.set_solo(rid, row(groups, "Rhythm", "Rumba")["event_id"], row(groups, "Rhythm", "Rumba")["solo_event_id"])
+    db.set_solo(rid, row(groups, "Standard", "Waltz")["event_id"], row(groups, "Standard", "Waltz")["solo_event_id"])
     assert db.price_order(rid)["due"] == 10
     assert db.pay(rid)["amount"] == 10
 
@@ -164,3 +164,20 @@ def test_level_change_blocked_while_entries_exist(world):
         db.register(ids["maya"], ids["lone_star"], "follow", "Collegiate", {**MAYA_LEVELS, "Latin": "Gold"})
     db.register(ids["maya"], ids["lone_star"], "follow", "Collegiate", {**MAYA_LEVELS, "Rhythm": "Silver"})
     assert db.get_registration(rid)["levels"]["Rhythm"] == "Silver"
+
+
+def test_two_adjacent_levels_in_a_style(world):
+    ids, rid, _ = world
+    db.register(ids["maya"], ids["lone_star"], "follow", "Collegiate", {**MAYA_LEVELS, "Latin": ["Silver", "Gold"]})
+    groups = db.list_events(ids["lone_star"], rid)
+    latin = [g for g in groups if g["style"] == "Latin"]
+    assert [(g["level"], g["label"]) for g in latin] == [("Silver", "Silver Latin"), ("Gold", "Gold Latin")]
+    assert [g["label"] for g in groups if g["style"] == "Smooth"] == ["Smooth"]
+    gold_cha = next(r for r in latin[1]["rows"] if r["dance"] == "Cha Cha")["event_id"]
+    db.set_dance(rid, gold_cha, "tba")  # Gold Latin is now eligible
+    assert db.get_registration(rid)["levels"]["Latin"] == ["Silver", "Gold"]
+    # Levels must be adjacent, and a level with entries can't be dropped.
+    with pytest.raises(db.EntryError, match="next to"):
+        db.register(ids["maya"], ids["lone_star"], "follow", "Collegiate", {**MAYA_LEVELS, "Latin": ["Bronze", "Gold"]})
+    with pytest.raises(db.EntryError, match="Gold Latin"):
+        db.register(ids["maya"], ids["lone_star"], "follow", "Collegiate", MAYA_LEVELS)

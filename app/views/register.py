@@ -49,19 +49,31 @@ def render() -> None:
             age = st.selectbox("Age division", ["Collegiate"], key=f"age_{cid}_{pid}", label_visibility="collapsed",
                                help="Eligible divisions for your account. Collegiate is the only one at this comp.")
 
-    ui.html(ui.section_title("Level by Style", "One level per style"))
+    ui.html(ui.section_title("Level by Style", "Optional second level"))
     levels = {}
     with st.container(key="panel_levels"):
         for style in comp["styles"]:
-            options = [NOT_DANCING] + db.comp_levels_for(cid, style)
-            pre = prefill_levels.get(style, NOT_DANCING)
-            c1, c2 = st.columns([1, 1.4])
+            offered = db.comp_levels_for(cid, style)
+            options = [NOT_DANCING] + offered
+            pre = db.level_list(prefill_levels, style)
+            c1, c2, c3 = st.columns([0.9, 1.1, 1.1])
             c1.markdown(f'<span class="formlabel">{ui.e(style)}</span>', unsafe_allow_html=True)
             with c2:
-                choice = st.selectbox(style, options, index=options.index(pre) if pre in options else 0,
+                choice = st.selectbox(style, options, index=options.index(pre[0]) if pre and pre[0] in options else 0,
                                       key=f"lvl_{cid}_{pid}_{style}", label_visibility="collapsed")
-            if choice != NOT_DANCING:
-                levels[style] = choice
+            if choice == NOT_DANCING:
+                continue
+            # A second level must be next to the first (one up or one down).
+            i = offered.index(choice)
+            adjacent = [offered[j] for j in (i - 1, i + 1) if 0 <= j < len(offered)]
+            second_opts = ["+ level"] + adjacent
+            pre2 = pre[1] if len(pre) > 1 and pre[0] == choice else (pre[0] if len(pre) > 1 else None)
+            with c3:
+                second = st.selectbox(f"{style} second level", second_opts,
+                                      index=second_opts.index(pre2) if pre2 in second_opts else 0,
+                                      key=f"lvl2_{cid}_{pid}_{style}", label_visibility="collapsed",
+                                      help="Many dancers also enter one adjacent level in a style.")
+            levels[style] = [choice, second] if second in adjacent else choice
 
     ui.html(ui.fee_line("Registration fee", ui.money(comp["registration_fee"])))
 

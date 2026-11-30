@@ -62,9 +62,10 @@ def test_matrix_validation_and_templates(ids):
         db.save_style_level_matrix(cid, {"Latin": {"Silver": ["Waltz"]}})
     t4 = db.wizard_template("collegiate4")
     assert list(t4) == ["Latin", "Smooth", "Rhythm", "Standard"]
-    assert t4["Latin"]["Silver"] == ["Cha Cha", "Rumba", "Samba", "Jive"]
+    assert t4["Latin"]["Silver"] == ["Cha Cha", "Rumba", "Samba", "Jive", "Paso Doble"]
+    assert t4["Latin"]["Newcomer"] == ["Cha Cha", "Rumba"]
     copied = db.wizard_matrix(ids["lone_star"])
-    assert "Country Western" not in copied and copied["Latin"]["Silver"] == ["Cha Cha", "Rumba", "Samba", "Jive"]
+    assert "Country Western" not in copied and copied["Latin"]["Bronze"] == ["Cha Cha", "Rumba", "Samba", "Jive", "Paso Doble"]
 
 
 def test_publish_requires_all_steps(ids):

@@ -31,7 +31,7 @@ Open **two browser windows** (they are separate sessions on one database):
 | Organizer | `http://localhost:8501/?view=organizer` | Organizer Console: **Live Demo** (Demo Control) and **Setup** (wizard) |
 
 Reset at any time with **Reset Demo Scenario** in Demo Control, or by re-running the seed command.
-Tests: `python -m pytest` (54 tests, about 20 seconds).
+Tests: `python -m pytest` (56 tests, under a minute).
 
 ## Demo script (5 to 7 minutes)
 

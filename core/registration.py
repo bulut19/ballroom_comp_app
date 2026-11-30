@@ -3,7 +3,8 @@
 Rules:
 - Step 1 creates a *pending* registration with a registration ID (unique per comp).
 - Each dancer pays for their own registration and their own share of each entry.
-- Eligible events = the dancer's registered level in each style (strict). Solo Proficiency
+- Eligible events = the dancer's registered level in each style (strict). A dancer may register two
+  adjacent levels in a style (common in collegiate comps) and then sees both. Solo Proficiency
   is a separate, role-specific event, never a solo entry in a couples event.
 - Named partner: both have accounts, FYI notification, no acceptance step. If the partner
   is not registered yet, a pending registration is created for them (registered_by = me)
@@ -85,6 +86,39 @@ def short_name(first: str, last: str) -> str:
     return f"{first} {last[0]}."
 
 
+def level_list(levels: dict, style: str) -> list[str]:
+    """A dancer's levels in one style. Usually one; some dancers also enter one adjacent level."""
+    v = levels.get(style)
+    if not v:
+        return []
+    return [v] if isinstance(v, str) else list(v)
+
+
+def levels_text(levels: dict) -> str:
+    """'Latin Silver · Smooth Silver/Gold' for summaries."""
+    return " \u00b7 ".join(f"{s} {'/'.join(level_list(levels, s))}" for s in levels)
+
+
+def _rank(conn, level: str) -> int:
+    return conn.execute("SELECT level_rank FROM levels WHERE name=?", (level,)).fetchone()[0]
+
+
+def normalize_levels(conn, levels: dict) -> dict:
+    """Validate a registration's levels: one level per style, or two adjacent levels."""
+    out = {}
+    for style, v in levels.items():
+        chosen = [x for x in ([v] if isinstance(v, str) else list(v or [])) if x]
+        chosen = sorted(dict.fromkeys(chosen), key=lambda x: _rank(conn, x))
+        if not chosen:
+            continue
+        if len(chosen) > 2:
+            raise EntryError(f"Pick at most two levels in {style}.")
+        if len(chosen) == 2 and _rank(conn, chosen[1]) - _rank(conn, chosen[0]) != 1:
+            raise EntryError(f"A second level in {style} must be next to the first (e.g. Bronze and Silver).")
+        out[style] = chosen[0] if len(chosen) == 1 else chosen
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Step 1: register (pending)
 # ---------------------------------------------------------------------------
@@ -94,22 +128,21 @@ def register(conn, profile_id: int, comp_id: int, role: str, age_division: str, 
     """Create (or update) a pending registration. Returns the registration ID."""
     if role not in ("lead", "follow", "both"):
         raise EntryError("Pick a dancer role.")
-    levels = {s: l for s, l in levels.items() if l}
+    levels = normalize_levels(conn, {s: l for s, l in levels.items() if l})
     if not levels:
         raise EntryError("Choose a level in at least one style.")
     comp = _comp(conn, comp_id)
     existing = registration_for(conn, profile_id, comp_id)
     if existing:
-        changed = [s for s, l in existing["levels"].items() if levels.get(s) != l]
-        if changed:
-            in_use = conn.execute(
-                f"SELECT DISTINCT s.name FROM entries e JOIN events ev USING(event_id) JOIN styles s USING(style_id) "
-                f"WHERE e.status != 'scratched' AND ? IN (e.lead_registration_id, e.follow_registration_id) "
-                f"AND s.name IN ({','.join('?' * len(changed))})",
-                (existing["registration_id"], *changed)).fetchall()
-            if in_use:
-                names = ", ".join(r[0] for r in in_use)
-                raise EntryError(f"Remove your {names} entries before changing level in that style.")
+        # Levels that are being dropped can't still have entries.
+        dropped = [(s, l) for s in existing["levels"] for l in level_list(existing["levels"], s)
+                   if l not in level_list(levels, s)]
+        in_use = [f"{l} {s}" for s, l in dropped if conn.execute(
+            "SELECT 1 FROM entries e JOIN events ev USING(event_id) JOIN styles st USING(style_id) JOIN levels lv USING(level_id) "
+            "WHERE e.status != 'scratched' AND ? IN (e.lead_registration_id, e.follow_registration_id) "
+            "AND st.name=? AND lv.name=? LIMIT 1", (existing["registration_id"], s, l)).fetchone()]
+        if in_use:
+            raise EntryError(f"Remove your {', '.join(in_use)} entries before changing that level.")
         conn.execute("UPDATE registrations SET role=?, age_division=?, levels_json=? WHERE registration_id=?",
                      (role, age_division, json.dumps(levels), existing["registration_id"]))
         return existing["registration_id"]
@@ -141,9 +174,10 @@ def register(conn, profile_id: int, comp_id: int, role: str, age_division: str, 
 # ---------------------------------------------------------------------------
 
 def list_events(conn, comp_id: int, registration_id: str) -> list[dict]:
-    """Eligible events grouped by style, in comp style order:
-    [{style, style_id, level, level_id, rows: [{dance, dance_id, event_id, event_name, fee,
-      solo_event_id}]}]. Only the registered level per style is offered (strict)."""
+    """Eligible events, one group per registered (style, level), in comp style order:
+    [{style, style_id, level, level_id, label, rows: [{dance, dance_id, event_id, event_name, fee,
+      solo_event_id, solo_events}]}]. Only the registered level(s) per style are offered (strict);
+    label is the style name, or 'Silver Latin' when the dancer has two levels in that style."""
     reg = get_registration(conn, registration_id)
     solo_roles = {"lead": ["leader"], "follow": ["follower"], "both": ["leader", "follower"]}[reg["role"]]
     out = []
@@ -151,26 +185,27 @@ def list_events(conn, comp_id: int, registration_id: str) -> list[dict]:
         "SELECT s.style_id, s.name FROM comp_styles cs JOIN styles s USING(style_id) WHERE cs.comp_id=? "
         "ORDER BY s.sort_order", (comp_id,)).fetchall()
     for style_id, style in styles:
-        level = reg["levels"].get(style)
-        if not level:
-            continue
-        lvl = conn.execute("SELECT level_id FROM levels WHERE name=?", (level,)).fetchone()
-        if not lvl:
-            continue
-        rows = []
-        for ev in conn.execute(
-                "SELECT e.event_id, e.name, e.fee, e.dance_id, d.name AS dance FROM events e "
-                "JOIN dances d USING(dance_id) WHERE e.comp_id=? AND e.style_id=? AND e.level_id=? "
-                "AND e.is_solo_proficiency=0 ORDER BY d.sort_order", (comp_id, style_id, lvl[0])):
-            solos = dict(conn.execute(
-                f"SELECT role_restriction, event_id FROM events WHERE comp_id=? AND style_id=? AND level_id=? "
-                f"AND dance_id=? AND is_solo_proficiency=1 AND role_restriction IN ({','.join('?' * len(solo_roles))})",
-                (comp_id, style_id, lvl[0], ev["dance_id"], *solo_roles)).fetchall())
-            single = solos.get(solo_roles[0]) if len(solo_roles) == 1 else None
-            rows.append({"dance": ev["dance"], "dance_id": ev["dance_id"], "event_id": ev["event_id"],
-                         "event_name": ev["name"], "fee": ev["fee"], "solo_event_id": single,
-                         "solo_events": solos})
-        out.append({"style": style, "style_id": style_id, "level": level, "level_id": lvl[0], "rows": rows})
+        my_levels = level_list(reg["levels"], style)
+        for level in my_levels:
+            lvl = conn.execute("SELECT level_id FROM levels WHERE name=?", (level,)).fetchone()
+            if not lvl:
+                continue
+            rows = []
+            for ev in conn.execute(
+                    "SELECT e.event_id, e.name, e.fee, e.dance_id, d.name AS dance FROM events e "
+                    "JOIN dances d USING(dance_id) WHERE e.comp_id=? AND e.style_id=? AND e.level_id=? "
+                    "AND e.is_solo_proficiency=0 ORDER BY d.sort_order", (comp_id, style_id, lvl[0])):
+                solos = dict(conn.execute(
+                    f"SELECT role_restriction, event_id FROM events WHERE comp_id=? AND style_id=? AND level_id=? "
+                    f"AND dance_id=? AND is_solo_proficiency=1 AND role_restriction IN ({','.join('?' * len(solo_roles))})",
+                    (comp_id, style_id, lvl[0], ev["dance_id"], *solo_roles)).fetchall())
+                single = solos.get(solo_roles[0]) if len(solo_roles) == 1 else None
+                rows.append({"dance": ev["dance"], "dance_id": ev["dance_id"], "event_id": ev["event_id"],
+                             "event_name": ev["name"], "fee": ev["fee"], "solo_event_id": single,
+                             "solo_events": solos})
+            label = style if len(my_levels) == 1 else f"{level} {style}"
+            out.append({"style": style, "style_id": style_id, "level": level, "level_id": lvl[0], "rows": rows,
+                        "label": label})
     return out
 
 
@@ -203,16 +238,20 @@ def entry_mode(conn, entry) -> str:
     return "partner"
 
 
-def resolve_partner(conn, my_reg: dict, partner_profile_id: int, my_role: str, style: str) -> dict:
+def resolve_partner(conn, my_reg: dict, partner_profile_id: int, my_role: str, style: str, level: str) -> dict:
     """Partner's registration at this comp; creates a pending one (registered_by = me) if needed."""
     if partner_profile_id == my_reg["profile_id"]:
         raise EntryError("You can't be your own partner.")
     partner_reg = registration_for(conn, partner_profile_id, my_reg["comp_id"])
     if partner_reg:
         # A pending registration I created for them picks up the style level too.
-        if (style not in partner_reg["levels"] and partner_reg["status"] == "pending"
+        current = level_list(partner_reg["levels"], style)
+        if (level not in current and partner_reg["status"] == "pending"
                 and partner_reg["registered_by"] == my_reg["profile_id"]):
-            partner_reg["levels"][style] = my_reg["levels"][style]
+            try:
+                partner_reg["levels"] = normalize_levels(conn, {**partner_reg["levels"], style: current + [level]})
+            except EntryError:
+                partner_reg["levels"][style] = level
             conn.execute("UPDATE registrations SET levels_json=? WHERE registration_id=?",
                          (json.dumps(partner_reg["levels"]), partner_reg["registration_id"]))
         return partner_reg
@@ -222,7 +261,7 @@ def resolve_partner(conn, my_reg: dict, partner_profile_id: int, my_role: str, s
         raise EntryError("That account was not found.")
     role = OPPOSITE[my_role]
     rid = register(conn, partner_profile_id, my_reg["comp_id"], role, my_reg["age_division"],
-                   {style: my_reg["levels"][style]}, registered_by=my_reg["profile_id"])
+                   {style: level}, registered_by=my_reg["profile_id"])
     return get_registration(conn, rid)
 
 
@@ -236,9 +275,9 @@ def add_entry(conn, registration_id: str, event_id: int, mode: str, partner_reg_
         "WHERE e.event_id=?", (event_id,)).fetchone())
     if ev["comp_id"] != reg["comp_id"]:
         raise EntryError("That event belongs to a different competition.")
-    if reg["levels"].get(ev["style"]) != ev["level"]:
-        raise EntryError(f"You are registered at {reg['levels'].get(ev['style'], 'no level')} {ev['style']}, "
-                         f"not {ev['level']}.")
+    mine = level_list(reg["levels"], ev["style"])
+    if ev["level"] not in mine:
+        raise EntryError(f"You are registered at {'/'.join(mine) or 'no level'} {ev['style']}, not {ev['level']}.")
     my_role = role or (reg["role"] if reg["role"] != "both" else "lead")
     active = _active_entries_for(conn, registration_id)
     if len(active) >= MAX_ENTRIES:
@@ -278,12 +317,10 @@ def add_entry(conn, registration_id: str, event_id: int, mode: str, partner_reg_
     partner = get_registration(conn, partner_reg_id)
     if partner["comp_id"] != reg["comp_id"]:
         raise EntryError("Partner registration is for a different competition.")
-    p_level = partner["levels"].get(ev["style"])
-    if p_level:
-        p_rank = conn.execute("SELECT level_rank FROM levels WHERE name=?", (p_level,)).fetchone()[0]
-        if p_rank > ev["level_rank"]:
-            raise EntryError(f"{_name(partner)} is registered at {p_level} {ev['style']}, "
-                             f"so the couple can't dance {ev['level']}.")
+    p_levels = level_list(partner["levels"], ev["style"])
+    if p_levels and min(_rank(conn, x) for x in p_levels) > ev["level_rank"]:
+        raise EntryError(f"{_name(partner)} is registered at {'/'.join(p_levels)} {ev['style']}, "
+                         f"so the couple can't dance {ev['level']}.")
     if any(e["event_id"] == event_id for e in _active_entries_for(conn, partner_reg_id)):
         raise EntryError(f"{_name(partner)} is already entered in {label} with someone else.")
     lead, follow = (registration_id, partner_reg_id) if my_role == "lead" else (partner_reg_id, registration_id)
@@ -370,10 +407,10 @@ def set_dance(conn, registration_id: str, couples_event_id: int, mode: str | Non
     if not partner_profile_id:
         raise EntryError("Pick a partner for this style first.")
     reg = get_registration(conn, registration_id)
-    style = conn.execute("SELECT s.name FROM events e JOIN styles s USING(style_id) WHERE e.event_id=?",
-                         (couples_event_id,)).fetchone()[0]
+    style, level = conn.execute("SELECT s.name, l.name FROM events e JOIN styles s USING(style_id) JOIN levels l USING(level_id) "
+                                "WHERE e.event_id=?", (couples_event_id,)).fetchone()
     my_role = role or (reg["role"] if reg["role"] != "both" else "lead")
-    partner = resolve_partner(conn, reg, partner_profile_id, my_role, style)
+    partner = resolve_partner(conn, reg, partner_profile_id, my_role, style, level)
     add_entry(conn, registration_id, couples_event_id, "partner", partner["registration_id"], role=my_role)
 
 

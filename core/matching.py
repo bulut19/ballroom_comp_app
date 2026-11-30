@@ -57,6 +57,14 @@ def _rank_of(conn, level_name: str | None) -> int | None:
     return r[0] if r else None
 
 
+def _rank_in_event(conn, row: dict) -> int | None:
+    """The dancer's level for this event: the event's level if registered there, else their lowest in the style."""
+    v = json.loads(row["levels_json"]).get(row["style"])
+    names = [v] if isinstance(v, str) else list(v or [])
+    ranks = [_rank_of(conn, n) for n in names]
+    return row["event_rank"] if row["event_rank"] in ranks else (min(ranks) if ranks else None)
+
+
 def level_compatible(rank_a: int | None, rank_b: int | None, event_rank: int) -> bool:
     """The couple dances at the higher partner's level or at most one level above it, and
     nobody dances below their own registered level."""
@@ -106,8 +114,7 @@ def eligible(conn, a: dict, b: dict) -> tuple[bool, str]:
         return False, "same school (TBA is always cross-school)"
     if a["profile_id"] == b["profile_id"]:
         return False, "same dancer"
-    ra = _rank_of(conn, json.loads(a["levels_json"]).get(a["style"]))
-    rb = _rank_of(conn, json.loads(b["levels_json"]).get(b["style"]))
+    ra, rb = _rank_in_event(conn, a), _rank_in_event(conn, b)
     if not level_compatible(ra, rb, a["event_rank"]):
         return False, "levels not compatible"
     lead, follow = (a, b) if a["role"] == "lead" else (b, a)

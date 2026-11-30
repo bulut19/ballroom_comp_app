@@ -154,6 +154,9 @@ Data and scenario
 - Six extra fake dancers seed the TBA pool with same-school traps and a lead/follow imbalance.
 
 Sign-up and entries
+- Syllabus: from Bronze up each level offers the style's full dance set (Bronze Latin = Cha Cha, Rumba, Samba, Jive, Paso Doble); Newcomer offers a shorter set (2 to 4 dances).
+- Collegiate norm in the seed: a couple dancing a style at a level enters every dance at that level; most dancers do all four core styles (about 17 couples entries each at Lone Star); about a quarter also dance a second, adjacent level in one style. Maya keeps her scripted entries so the demo story and counters hold.
+- A registration can hold one level per style or two adjacent levels (e.g. Silver and Gold Latin); Sign Up shows each level as its own tab.
 - **Solo\*** is an add-on chip: a dance row holds one couples entry (With Partner or TBA) plus an optional Solo Proficiency entry. Needed to reach 20 events.
 - The partner is picked once per style (account code or name) and applied to that style's rows.
 - An unregistered named partner gets a pending registration (`registered_by` = the dancer) and a notification; they pay for themselves.
