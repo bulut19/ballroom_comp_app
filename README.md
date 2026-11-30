@@ -31,7 +31,23 @@ Open **two browser windows** (they are separate sessions on one database):
 | Organizer | `http://localhost:8501/?view=organizer` | Organizer Console: **Live Demo** (Demo Control) and **Setup** (wizard) |
 
 Reset at any time with **Reset Demo Scenario** in Demo Control, or by re-running the seed command.
-Tests: `python -m pytest` (56 tests, under a minute).
+Tests: `python -m pytest` (58 tests, under a minute).
+
+## Share a link (Streamlit Community Cloud)
+
+1. Go to **share.streamlit.io** and sign in with GitHub.
+2. **Create app** -> repository `bulut19/ballroom_comp_app`, branch `main`, main file `app/Home.py`.
+   Under **Advanced settings** pick Python 3.13. **Deploy**.
+3. The app builds its demo data on first start (no seed command needed) and re-dates it when it was seeded
+   on an earlier day, so "registration open" and relative dates stay right.
+4. For a private repo the app is private: invite viewers by email in the app's **Share** settings, or make
+   the app public there.
+
+**Private demo rooms.** Everyone on the plain link shares one demo, so one person's Reset or Start Next Heat
+changes it for everybody. To demo without interference, tap **Start a private demo room** (Home or Demo
+Control). The URL gets `?room=<code>`; use the **Open the organizer window** link it shows for the second
+window. Only windows with that code share that copy, and Reset Demo Scenario resets that room only.
+Room data lives on the server and disappears when the cloud app restarts.
 
 ## Demo script (5 to 7 minutes)
 

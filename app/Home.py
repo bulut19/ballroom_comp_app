@@ -1,7 +1,7 @@
 """Entry point: streamlit run app/Home.py
 
-Competitor window: http://localhost:8501
-Organizer window:  http://localhost:8501/?view=organizer
+Competitor window: http://localhost:8501          (private room: ?room=<code>)
+Organizer window:  http://localhost:8501/?view=organizer   (private room: ?view=organizer&room=<code>)
 """
 from __future__ import annotations
 
@@ -26,9 +26,40 @@ st.set_page_config(page_title="Collegiate Ballroom", page_icon=":material/music_
                    layout="centered", initial_sidebar_state="collapsed")
 theme.inject()
 
-if not db.db_path().exists():
-    st.error("No database yet. Run `python -m seed.generate_data` first, then reload.")
-    st.stop()
+
+# ---- which database: shared demo, or a private demo room (?room=<code>) ----
+def _current_room() -> str | None:
+    """Room of the browser session running this code (also used inside widget callbacks)."""
+    from streamlit.runtime.scriptrunner import get_script_run_ctx
+    if get_script_run_ctx() is None:
+        return None
+    return st.session_state.get("room")
+
+
+db.set_room_provider(_current_room)
+st.session_state["room"] = db.valid_room(st.query_params.get("room"))
+
+
+def _ensure_data() -> None:
+    """Build the demo data on first start (e.g. on Streamlit Cloud, where nobody runs the seed command),
+    and re-date it once per session if it was seeded on an earlier day (dates are relative to today)."""
+    from core import clock
+    from seed import generate_data
+
+    path = db.db_path()
+    check_key = f"_dated_{path}"
+    stale = path.exists() and not st.session_state.get(check_key) and \
+        db.seeded_on() != clock.real_now().date().isoformat()
+    if not path.exists() or stale:
+        with db.build_lock(path):
+            fresh_enough = path.exists() and db.seeded_on() == clock.real_now().date().isoformat()
+            if not fresh_enough:
+                with st.spinner("Setting up the demo data (a few seconds)..."):
+                    generate_data.build()
+    st.session_state[check_key] = True
+
+
+_ensure_data()
 
 organizer = router.is_organizer_view()
 router.init("demo_control" if organizer else "home")
@@ -87,12 +118,13 @@ def notification_watcher() -> None:
     queues a toast and reruns the whole app so badges, proposal cards and lists refresh."""
     pid = st.session_state.profile_id
     seen = st.session_state.setdefault("notif_seen", {})
-    if pid not in seen:
-        seen[pid] = db.latest_notification_id(pid)
+    key = f"{st.session_state.get('room')}:{db.seeded_on()}:{pid}"  # per room and per seed (ids restart)
+    if key not in seen:
+        seen[key] = db.latest_notification_id(pid)
         return
-    new = db.notifications_after(pid, seen[pid])
+    new = db.notifications_after(pid, seen[key])
     if new:
-        seen[pid] = max(n["notification_id"] for n in new)
+        seen[key] = max(n["notification_id"] for n in new)
         st.session_state.pending_toasts = [(n["payload"].get("title", ""), n["payload"].get("body", ""))
                                            for n in reversed(new[:3])]
         st.rerun()

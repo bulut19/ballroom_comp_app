@@ -7,7 +7,11 @@ from __future__ import annotations
 
 import json
 import os
+import random
+import re
 import sqlite3
+import string
+import threading
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -18,9 +22,59 @@ ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
 
 
+# ---------------------------------------------------------------------------
+# Which database file: shared demo, a private demo room, or a test file
+# ---------------------------------------------------------------------------
+ROOM_RE = re.compile(r"^[a-z0-9]{4,16}$")
+_room_provider = None          # set by the app: returns the current session's room code or None
+_build_locks: dict[str, threading.Lock] = {}
+_locks_guard = threading.Lock()
+
+
+def set_room_provider(fn) -> None:
+    """The app registers a function that returns the current browser session's room (or None)."""
+    global _room_provider
+    _room_provider = fn
+
+
+def valid_room(code: str | None) -> str | None:
+    code = (code or "").strip().lower()
+    return code if ROOM_RE.match(code) else None
+
+
+def new_room_code() -> str:
+    return "".join(random.choices(string.ascii_lowercase + string.digits, k=6))
+
+
+def room_path(room: str) -> Path:
+    return ROOT / "data" / "rooms" / f"{room}.db"
+
+
 def db_path() -> Path:
-    """data/ballroom.db by default; tests point BALLROOM_DB at a temp file."""
-    return Path(os.environ.get("BALLROOM_DB", ROOT / "data" / "ballroom.db"))
+    """Tests set BALLROOM_DB; a private demo room uses data/rooms/<code>.db; otherwise the shared
+    demo database data/ballroom.db. Rooms let several people demo at once without affecting each other."""
+    if os.environ.get("BALLROOM_DB"):
+        return Path(os.environ["BALLROOM_DB"])
+    room = valid_room(_room_provider()) if _room_provider else None
+    return room_path(room) if room else ROOT / "data" / "ballroom.db"
+
+
+def build_lock(path: Path) -> threading.Lock:
+    """One lock per database file so two sessions never seed the same file at once."""
+    with _locks_guard:
+        return _build_locks.setdefault(str(path), threading.Lock())
+
+
+def seeded_on() -> str | None:
+    """Date the current database was seeded (demo dates are relative to it)."""
+    conn = connect()
+    try:
+        r = conn.execute("SELECT value FROM demo_state WHERE key='seeded_on'").fetchone()
+        return r[0] if r else None
+    except sqlite3.Error:
+        return None
+    finally:
+        conn.close()
 
 
 def connect(path: Path | str | None = None) -> sqlite3.Connection:

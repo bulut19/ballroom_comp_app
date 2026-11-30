@@ -380,6 +380,12 @@ STREAMLIT_CSS += """
 [data-testid="stTextArea"] textarea { background: #3b2a44 !important; color: #fff9ff !important; font-size: 12px !important; }
 """
 
+STREAMLIT_CSS += """
+.st-key-roombox { background: #2a1d31; border: 1px dashed #6b4f75; border-radius: 14px; padding: 9px 11px; gap: 6px !important; }
+.room-line { font-size: 11px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.room-line span { color: #c7b6cf; }
+"""
+
 
 def inject() -> None:
     """Inject all CSS. Call once per run, before rendering any view."""

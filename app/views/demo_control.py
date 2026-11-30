@@ -11,6 +11,7 @@ import streamlit as st
 from app import router
 from app.ui import components as ui
 from app.ui.icons import icon
+from app.views import rooms
 from core import db
 
 
@@ -152,6 +153,8 @@ def render() -> None:
     if not auto:
         ui.html(ui.note("Auto-accept is off: every dancer must accept in their own window (switch persona to test)."))
 
+    ui.html(ui.section_title("Share this demo", "Private rooms"))
+    rooms.share_panel(organizer=True)
     ui.html(ui.warning_bar("TEST MODE: actions affect seeded data only, never O2CM/BCE."))
     with st.popover("Reset Demo Scenario", width="stretch"):
         st.caption("Rebuilds the seeded database (stage A). Registrations made during the demo are removed.")

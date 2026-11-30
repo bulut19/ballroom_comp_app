@@ -175,6 +175,10 @@ Results and adapter
 - Rounds are posted only when danced: Post Callbacks runs Floor A to the finals block; Post Finals runs through the Silver Latin Cha Cha final, so the Rumba final is not posted yet.
 - Past comps use 5 judges; Lone Star uses 7.
 
+Sharing
+- The app seeds itself on first start and re-dates the data once per session when it was seeded on an earlier day (needed for Streamlit Community Cloud).
+- Private demo rooms: `?room=<code>` selects `data/rooms/<code>.db`, so several presenters can demo from one link without affecting each other; the plain link is the shared demo.
+
 UI
 - Streamlit cannot place widgets inside HTML, so design cards are made clickable with an invisible full-size button; bottom-of-page expanders were replaced with toggles.
 - Create Account was added (school verified by email domain, demo domains end in `.example`).

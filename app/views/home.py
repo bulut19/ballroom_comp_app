@@ -5,6 +5,7 @@ import streamlit as st
 
 from app import router
 from app.ui import components as ui
+from app.views import rooms
 from core import db
 
 
@@ -73,3 +74,5 @@ def render() -> None:
 
     ui.html(ui.note("Demo data: season counters are computed from seeded fake records, "
                     "not imported from O2CM or BCE."))
+    ui.html(ui.section_title("Demo room", "For presenters"))
+    rooms.share_panel(organizer=False)
