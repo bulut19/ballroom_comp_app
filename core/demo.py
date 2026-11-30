@@ -17,6 +17,7 @@ from datetime import datetime, time, timedelta
 
 from core import clock, delay, notify, schedule
 from core import registration as reg
+from core.adapters import mock
 
 PERSONA_CODE = "MC-4821"
 PARTNER_CODE = "AR-3307"
@@ -24,6 +25,20 @@ PERSONA_LEVELS = {"Latin": "Silver", "Smooth": "Silver", "Rhythm": "Bronze", "St
 PERSONA_PARTNER_DANCES = [("Latin", "Cha Cha"), ("Latin", "Rumba"), ("Smooth", "Foxtrot")]
 PERSONA_TBA_DANCE = ("Smooth", "Waltz")
 FIRST_LIVE_HEAT = 45
+PERSONA_COUPLE = 214
+_T, _F = True, False
+# Scripted outcomes for couple #214 at the live comp (PROJECT-NOTES section 6). Everyone else is simulated.
+PERSONA_SCRIPTS = {
+    ("Collegiate Silver Latin Cha Cha", "Quarterfinal", PERSONA_COUPLE): [_T, _T, _F, _T, _T, _F, _T],   # 5 of 7
+    ("Collegiate Silver Latin Cha Cha", "Semifinal", PERSONA_COUPLE): [_T, _T, _F, _T, _T, _T, _T],      # 6 of 7
+    ("Collegiate Silver Latin Cha Cha", "Final", PERSONA_COUPLE): [3, 2, 4, 3, 2, 3, 3],
+    ("Collegiate Silver Latin Cha Cha", "place", PERSONA_COUPLE): 3,                                    # 3rd of 6
+    ("Collegiate Silver Latin Rumba", "Quarterfinal", PERSONA_COUPLE): [_T, _T, _T, _T, _F, _T, _T],
+    ("Collegiate Silver Latin Rumba", "Semifinal", PERSONA_COUPLE): [_T, _T, _T, _F, _T, _T, _T],        # 6 of 7
+    ("Collegiate Silver Smooth Foxtrot", "Quarterfinal", PERSONA_COUPLE): [_T, _F, _T, _T, _F, _T, _F],  # 4 of 7
+    ("Collegiate Silver Smooth Foxtrot", "Semifinal", PERSONA_COUPLE): [_F, _T, _F, _F, _F, _F, _F],
+}
+CHA_CHA_FINAL = "Collegiate Silver Latin Cha Cha"
 
 
 def _state(conn) -> dict:
@@ -179,3 +194,89 @@ def live_summary(conn: sqlite3.Connection, comp_id: int) -> list[dict]:
                     "reason": rs["reason"], "current": rs["current"]["heat_number"] if rs["current"] else None,
                     "has_heats": bool(rs["heats"])})
     return out
+
+
+# ---------------------------------------------------------------------------
+# Results posting (stage C)
+# ---------------------------------------------------------------------------
+
+def _advance_ring(conn, comp_id: int, ring_id: int, stop) -> int:
+    """Start heats on a ring until stop(next_heat) is true. Organizer taps, no alerts. Returns heats started."""
+    n = 0
+    while True:
+        rs = delay.ring_status(conn, ring_id)
+        cur = rs["current"]
+        cur_idx = next((i for i, h in enumerate(rs["heats"]) if cur and h["heat_id"] == cur["heat_id"]), -1)
+        nxt = next((h for h in rs["heats"][cur_idx + 1:] if h["status"] == "scheduled"), None)
+        if not nxt or stop(nxt):
+            return n
+        begin = max(clock.get_now(conn), delay.eta_for(conn, nxt["heat_id"])["eta"])
+        if cur:
+            conn.execute("UPDATE heats SET status='ended' WHERE heat_id=?", (cur["heat_id"],))
+            conn.execute("INSERT INTO heat_status_log(heat_id, ring_id, status, ts, source) VALUES (?,?, 'ended', ?, 'organizer')",
+                         (cur["heat_id"], ring_id, clock.to_iso(begin)))
+        conn.execute("UPDATE heats SET status='started' WHERE heat_id=?", (nxt["heat_id"],))
+        conn.execute("INSERT INTO heat_status_log(heat_id, ring_id, status, ts, source) VALUES (?,?, 'started', ?, 'organizer')",
+                     (nxt["heat_id"], ring_id, clock.to_iso(begin)))
+        _set(conn, "sim_clock", clock.to_iso(begin))
+        n += 1
+
+
+def _post_danced(conn, comp_id: int, finals: bool) -> dict:
+    """Simulated tabulator posts every danced round (callbacks, and finals if asked) in heat order,
+    then the MockAdapter imports them. A round counts as danced when its heat has ended on a live ring,
+    or its scheduled end has passed on a ring without live signals."""
+    now = clock.get_now(conn)
+    mock.write_judges(conn, comp_id)
+    scorer = mock.MockScorer(PERSONA_SCRIPTS, seed=comp_id)
+    cache: dict = {}
+    posted = 0
+    for h in conn.execute(
+            "SELECT h.*, ro.name AS round_name FROM heats h JOIN rounds ro USING(round_id) JOIN rings r ON r.ring_id = h.ring_id "
+            "WHERE r.comp_id=? ORDER BY h.scheduled_start, h.heat_number", (comp_id,)).fetchall():
+        if h["round_name"] == "Final" and not finals:
+            continue
+        e = delay.eta_for(conn, h["heat_id"], cache)
+        if e["tier"] == "scheduled":
+            danced = e["scheduled"] + timedelta(minutes=h["duration_min"]) <= now
+            end = e["scheduled"] + timedelta(minutes=h["duration_min"])
+        else:
+            danced = h["status"] == "ended"
+            end = e["eta"] + timedelta(minutes=h["duration_min"])
+        if not danced:
+            continue
+        posted += 1 if scorer.post_round(conn, h["round_id"], clock.to_iso(min(end + timedelta(minutes=4), now))) else 0
+    imported = mock.MockAdapter().import_results(conn, comp_id)
+    return {"rounds_posted": posted, "imported": imported["rounds"]}
+
+
+def post_callbacks(conn: sqlite3.Connection, comp_id: int) -> dict:
+    """Run Floor A up to the afternoon finals block and post every danced callback round (stage C)."""
+    info = go_live(conn, comp_id) if stage(conn) == "A" else {}
+    floor_a = rings(conn, comp_id)[0]["ring_id"]
+    lunch_end = conn.execute("SELECT start, duration_min FROM schedule_items WHERE ring_id=? AND type='break'",
+                             (floor_a,)).fetchone()
+    after = clock.parse(lunch_end[0]) + timedelta(minutes=lunch_end[1]) if lunch_end else None
+    started = _advance_ring(conn, comp_id, floor_a,
+                            lambda h: h["round_name"] == "Final" and (after is None or h["sched"] >= after))
+    out = _post_danced(conn, comp_id, finals=False)
+    _set(conn, "stage", "C")
+    return {**info, **out, "heats_run": started, "at": clock.get_now(conn)}
+
+
+def post_finals(conn: sqlite3.Connection, comp_id: int) -> dict:
+    """Run Floor A through the Silver Latin Cha Cha final and post every danced round, finals included."""
+    if stage(conn) != "C":
+        post_callbacks(conn, comp_id)
+    floor_a = rings(conn, comp_id)[0]["ring_id"]
+    target = conn.execute(
+        "SELECT h.heat_id, h.scheduled_start FROM heats h JOIN rounds ro USING(round_id) JOIN events e USING(event_id) "
+        "WHERE h.ring_id=? AND e.name=? AND ro.name='Final'", (floor_a, CHA_CHA_FINAL)).fetchone()
+    started = 0
+    if target:
+        # keep starting heats until the one after the Cha Cha final is on the floor (so the final has ended)
+        started = _advance_ring(conn, comp_id, floor_a, lambda h: h["sched"] > clock.parse(target["scheduled_start"])
+                                and conn.execute("SELECT status FROM heats WHERE heat_id=?", (target["heat_id"],)).fetchone()[0] == "ended")
+    out = _post_danced(conn, comp_id, finals=True)
+    _set(conn, "stage", "C")
+    return {**out, "heats_run": started, "at": clock.get_now(conn)}

@@ -1,8 +1,8 @@
 """Screen 12, Demo Control tab. Simulated actions that move the shared database through the
 demo. Everything here is TEST MODE and never touches O2CM/BCE.
 
-Phase 4: Run TBA Matching, Start Next Heat, Add 12-min Delay, Send Announcement,
-Simulate results posted late, Reset. Post Callbacks and Post Finals arrive in phase 5.
+Actions: Run TBA Matching, Start Next Heat, Add 12-min Delay, Post Callbacks, Post Finals,
+Send Announcement, Simulate results posted late, Reset Demo Scenario.
 """
 from __future__ import annotations
 
@@ -72,6 +72,18 @@ def _late(comp_id: int) -> str:
     return f"Floor B results posted ~8 min late. Floor B is now {tier}. {r['alerts']} alert(s) sent."
 
 
+def _callbacks(comp_id: int) -> str:
+    r = db.post_callbacks(comp_id)
+    return (f"Floor A ran to the finals block ({r['heats_run']} heats, now {r['at'].strftime('%-I:%M %p')}). "
+            f"{r['imported']} callback round(s) posted by the mock tabulator and imported through the adapter. Stage C.")
+
+
+def _finals(comp_id: int) -> str:
+    r = db.post_finals(comp_id)
+    return (f"Floor A ran through the Silver Latin Cha Cha final (now {r['at'].strftime('%-I:%M %p')}). "
+            f"{r['imported']} more round(s) posted, finals included. Rounds not yet danced stay unposted.")
+
+
 def _announce(comp_id: int) -> str:
     n = db.send_announcement(comp_id, st.session_state.get("dc_announce_text", ""))
     st.session_state.dc_announce_text = ""
@@ -117,10 +129,10 @@ def render() -> None:
         r1[2].button("Add 12-min Delay", icon=":material/schedule:", key="dc_delay", width="stretch",
                      on_click=_act, args=(_delay, comp_id), disabled=not live)
         r2 = st.columns(3)
-        r2[0].button("Post Callbacks", icon=":material/send:", key="dc_callbacks", width="stretch", disabled=True,
-                     help="Phase 5")
-        r2[1].button("Post Finals", icon=":material/emoji_events:", key="dc_finals", width="stretch", disabled=True,
-                     help="Phase 5")
+        r2[0].button("Post Callbacks", icon=":material/send:", key="dc_callbacks", width="stretch",
+                     on_click=_act, args=(_callbacks, comp_id))
+        r2[1].button("Post Finals", icon=":material/emoji_events:", key="dc_finals", width="stretch",
+                     on_click=_act, args=(_finals, comp_id))
         with r2[2].popover("Send Announcement", icon=":material/notifications:", width="stretch", disabled=not live):
             st.text_area("Announcement", key="dc_announce_text", placeholder="e.g. Floor B awards moved to 3 PM",
                          label_visibility="collapsed")

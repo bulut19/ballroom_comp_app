@@ -18,7 +18,7 @@ from app import router  # noqa: E402
 from app.ui import components as ui  # noqa: E402
 from app.ui import theme  # noqa: E402
 from app.views import (comp_info, confirm, demo_control, find, home, my_events, notifications,  # noqa: E402
-                       placeholder, profile, register, review_pay, schedule, signup)
+                       placeholder, profile, register, results, review_pay, round_detail, schedule, signup)
 from core import db  # noqa: E402
 
 st.set_page_config(page_title="Collegiate Ballroom", page_icon=":material/music_note:",
@@ -53,9 +53,10 @@ PAGES = {
     "notifications": notifications.render,
     "demo_control": demo_control.render,
     "schedule": schedule.render,
+    "results": results.render,
+    "round_detail": round_detail.render,
 }
 PLACEHOLDERS = {
-    "results": ("Results", "Round and final results (BCE style) arrive in phase 5."),
     "wizard": ("Organizer Console · Setup Wizard", "The styles × levels × dances wizard arrives in phase 6."),
 }
 

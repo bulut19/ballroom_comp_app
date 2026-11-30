@@ -21,7 +21,8 @@ Re-run the seed command any time to reset the database. Tests: `python -m pytest
 
 ## Layout
 
-- `core/`: schema, data-access contract (`db.py`), simulated clock, registration rules, notifications, profile stats
+- `core/`: schema, data-access contract (`db.py`), simulated clock, registration, TBA matching, schedule,
+  delay engine, demo stages, results shaping, profile stats, claims, `adapters/`
 - `seed/`: fake data generator
 - `app/`: Streamlit entry (`Home.py`), router, theme and components (`ui/`), one module per screen (`views/`)
 - `tests/`: pytest
@@ -39,11 +40,23 @@ Re-run the seed command any time to reset the database. Tests: `python -m pytest
   delay engine with Confirmed / Likely / Scheduled tiers, ETAs where breaks absorb delay,
   on-deck and 10+ minute delay alerts, My Schedule with live refresh, Demo Control actions
   (Start Next Heat, Add 12-min Delay, Send Announcement, Simulate results posted late).
+- Phase 5 (results and profile): mock tabulator + adapter, Results list, Round & Final Results
+  (per-judge recalls, BCE callback sheets, final scoresheet, About Scoring), My Profile with
+  finishing-place chart (no percentile), placement table, recent competitions, claim past results.
 
 ## Demo stages
 
 - **A, pre-comp** (real clock): registration open, heat list not published.
 - **B, comp day** (simulated clock): first *Start Next Heat* publishes the heat list and starts the
   day at Heat 45 (10:52, Floor A); each press ends the heat on the floor and starts the next.
-- **C, results posted**: phase 5.
+- **C, results posted**: *Post Callbacks* runs Floor A to the afternoon finals and posts every danced
+  callback round; *Post Finals* runs through the Silver Latin Cha Cha final and posts everything
+  danced so far (rounds not yet danced stay unposted).
+
+## Data source (adapter boundary)
+
+Results enter through `core/adapters/mock.py`. A mock tabulator writes an O2CM-style export into
+`mock_source_*` tables; `MockAdapter` maps it into the canonical tables by comp code, event title,
+round title, couple number and judge number (never by name). Pages only read canonical data via
+`core/db.py`. A real O2CM/BCE adapter would replace the mock half only.
 Later phases are listed in `docs/BUILD_PLAN.md` section 8.

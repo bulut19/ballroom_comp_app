@@ -194,6 +194,7 @@ CREATE TABLE IF NOT EXISTS registrations (
     age_division    TEXT NOT NULL DEFAULT 'Collegiate',
     school_id       INTEGER REFERENCES schools(school_id),
     back_number     INTEGER,                  -- competitor number, used as couple number for the lead
+    dancer_name_raw TEXT,                     -- name as printed by the source; display only, never used to link
     order_id        INTEGER REFERENCES orders(order_id),
     created_at      TEXT NOT NULL,
     source_system   TEXT NOT NULL DEFAULT 'mock',
@@ -393,4 +394,37 @@ CREATE TABLE IF NOT EXISTS eta_alerts (
     last_eta    TEXT,
     on_deck_min INTEGER,                    -- smallest heats-away threshold already alerted (5 or 2)
     PRIMARY KEY (profile_id, heat_id)
+);
+
+-- ---------- Mock source (stand-in for an O2CM-style results export) ----------
+-- Only core/adapters/mock.py reads these. Pages never do (adapter boundary).
+CREATE TABLE IF NOT EXISTS mock_source_judges (
+    comp_code  TEXT NOT NULL,
+    judge_no   INTEGER NOT NULL,
+    judge_name TEXT,
+    PRIMARY KEY (comp_code, judge_no)
+);
+
+CREATE TABLE IF NOT EXISTS mock_source_marks (
+    row_id      INTEGER PRIMARY KEY,
+    comp_code   TEXT NOT NULL,
+    event_title TEXT NOT NULL,              -- e.g. 'Collegiate Silver Latin Cha Cha'
+    round_title TEXT NOT NULL,              -- 'Quarter-Final' / 'Semi-Final' / 'Final'
+    couple_no   INTEGER NOT NULL,
+    judge_no    INTEGER NOT NULL,
+    mark        TEXT NOT NULL,              -- callbacks: 'X' or ''; finals: placement '1'..'n'
+    posted_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_msm ON mock_source_marks(comp_code, event_title, round_title);
+
+CREATE TABLE IF NOT EXISTS mock_source_summary (
+    comp_code   TEXT NOT NULL,
+    event_title TEXT NOT NULL,
+    round_title TEXT NOT NULL,
+    couple_no   INTEGER NOT NULL,
+    total       INTEGER,                    -- callback marks received
+    recalled    INTEGER,                    -- published recall to the next round
+    place       INTEGER,                    -- published official place (finals)
+    posted_at   TEXT NOT NULL,
+    PRIMARY KEY (comp_code, event_title, round_title, couple_no)
 );
