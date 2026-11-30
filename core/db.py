@@ -9,7 +9,7 @@ import json
 import os
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from core import clock
@@ -375,7 +375,6 @@ def _todo(phase: int):
     raise NotImplementedError(f"Implemented in phase {phase}")
 
 
-def get_schedule(registration_id=None, comp_id=None): _todo(4)
 def list_results(profile_id, comp_id): _todo(5)
 def get_round_results(profile_id, event_id): _todo(5)
 def get_chart_points(profile_id, style, level, dance): _todo(5)
@@ -389,12 +388,8 @@ def save_schedule(comp_id, schedule): _todo(6)
 def save_judges_rules(comp_id, judges, sections): _todo(6)
 def publish_comp(comp_id): _todo(6)
 # Demo Control
-def start_next_heat(comp_id): _todo(4)
-def add_delay(comp_id, ring_id, minutes): _todo(4)
 def post_callbacks(comp_id): _todo(5)
 def post_finals(comp_id): _todo(5)
-def send_announcement(comp_id, text): _todo(4)
-def simulate_results_late(comp_id): _todo(4)
 
 
 # ---------------------------------------------------------------------------
@@ -609,9 +604,107 @@ def time_ago(ts) -> str:
 
 
 def reset_demo() -> None:
-    """Demo Control: rebuild the seeded scenario (stage A). Phase 4 extends the stage logic."""
+    """Demo Control: rebuild the seeded scenario (stage A, real clock, no schedule published)."""
     from seed import generate_data
     generate_data.build()
+
+
+# ---------------------------------------------------------------------------
+# Live comp day: schedule, delay, Demo Control (logic in core.schedule / core.delay / core.demo)
+# ---------------------------------------------------------------------------
+from core import delay as _delay  # noqa: E402
+from core import demo as _demo  # noqa: E402
+
+
+def start_next_heat(comp_id, ring_id=None) -> dict:
+    with tx() as conn:
+        return _demo.start_next_heat(conn, comp_id, ring_id)
+
+
+def add_delay(comp_id, ring_id=None, minutes=12) -> dict:
+    with tx() as conn:
+        return _demo.add_delay(conn, comp_id, minutes, ring_id)
+
+
+def simulate_results_late(comp_id, ring_id=None, minutes=8) -> dict:
+    with tx() as conn:
+        return _demo.simulate_results_late(conn, comp_id, minutes, ring_id)
+
+
+def send_announcement(comp_id, text) -> int:
+    with tx() as conn:
+        return _demo.send_announcement(conn, comp_id, text)
+
+
+def live_summary(comp_id) -> list[dict]:
+    return _read(_demo.live_summary, comp_id)
+
+
+def get_schedule(registration_id=None, comp_id=None) -> dict:
+    """Schedule screen data.
+
+    Returns {"published", "rings": [{ring, tier, offset, reason, current}], "items": [...],
+             "mine": [...], "next": {...} | None}. Items carry scheduled time, ETA, confidence,
+    heat number, status and whether the heat is mine (first rounds; later rounds only if recalled)."""
+    conn = connect()
+    try:
+        if registration_id and not comp_id:
+            comp_id = conn.execute("SELECT comp_id FROM registrations WHERE registration_id=?",
+                                   (registration_id,)).fetchone()[0]
+        published = conn.execute("SELECT 1 FROM heats h JOIN rings r USING(ring_id) WHERE r.comp_id=? LIMIT 1",
+                                 (comp_id,)).fetchone() is not None
+        out = {"published": published, "rings": _demo.live_summary(conn, comp_id), "items": [], "next": None}
+        if not published:
+            return out
+        cache: dict = {}
+        mine_events, mine_detail = {}, {}
+        if registration_id:
+            for e in conn.execute(
+                    "SELECT * FROM entries WHERE status != 'scratched' AND ? IN (lead_registration_id, follow_registration_id)",
+                    (registration_id,)).fetchall():
+                mode = _reg.entry_mode(conn, e)
+                if mode == "partner":
+                    other = e["follow_registration_id"] if e["lead_registration_id"] == registration_id else e["lead_registration_id"]
+                    p = _reg.get_registration(conn, other)
+                    mine_detail[e["event_id"]] = f"With {_reg.short_name(p['first_name'], p['last_name'])}"
+                elif mode == "tba":
+                    mine_detail[e["event_id"]] = "Pending partner"
+                else:
+                    mine_detail[e["event_id"]] = "Solo Proficiency"
+                mine_events[e["event_id"]] = mode
+        now = clock.get_now(conn)
+        rings = {r["ring_id"]: r["ring"] for r in out["rings"]}
+        for h in conn.execute(
+                "SELECT h.heat_id, h.heat_number, h.ring_id, h.duration_min, h.status, ro.name AS round_name, ro.sequence, "
+                "ro.event_id, l.name AS level, s.name AS style, d.name AS dance, e.is_solo_proficiency "
+                "FROM heats h JOIN rounds ro USING(round_id) JOIN events e USING(event_id) JOIN levels l USING(level_id) "
+                "JOIN styles s USING(style_id) JOIN dances d USING(dance_id) JOIN rings r ON r.ring_id = h.ring_id "
+                "WHERE r.comp_id=? ORDER BY h.scheduled_start, h.heat_number", (comp_id,)).fetchall():
+            eta = _delay.eta_for(conn, h["heat_id"], cache)
+            presumed_done = eta["tier"] == "scheduled" and eta["scheduled"] + timedelta(minutes=h["duration_min"]) <= now
+            item = {**dict(h), "kind": "heat", "ring": rings[h["ring_id"]], "scheduled": eta["scheduled"],
+                    "eta": eta["eta"], "tier": eta["tier"], "offset": eta["offset"], "heats_away": eta["heats_away"],
+                    "label": f"{h['level']} {h['style']} · {h['dance']}" + (" (Solo)" if h["is_solo_proficiency"] else ""),
+                    "mine": h["event_id"] in mine_events and (h["sequence"] == 1 or mine_events[h["event_id"]] != "tba"),
+                    "later_round": h["sequence"] > 1, "detail": mine_detail.get(h["event_id"]),
+                    "pending_partner": mine_events.get(h["event_id"]) == "tba",
+                    "presumed_done": presumed_done}
+            out["items"].append(item)
+        for b in conn.execute("SELECT si.*, r.name AS ring FROM schedule_items si JOIN rings r USING(ring_id) "
+                              "WHERE si.comp_id=? AND si.type='break'", (comp_id,)).fetchall():
+            start = clock.parse(b["start"])
+            out["items"].append({"kind": "break", "ring_id": b["ring_id"], "ring": b["ring"], "label": b["label"],
+                                 "scheduled": start, "eta": start, "duration_min": b["duration_min"],
+                                 "status": "ended" if start + timedelta(minutes=b["duration_min"]) <= now else "scheduled"})
+        out["items"].sort(key=lambda x: (x["scheduled"], x.get("heat_number", 0)))
+        if registration_id:
+            nxt = _delay.next_heat_for(conn, registration_id, cache)
+            if nxt:
+                out["next"] = next(i for i in out["items"] if i.get("heat_id") == nxt["heat_id"])
+        out["now"] = now
+        return out
+    finally:
+        conn.close()
 
 
 def dumps(obj) -> str:

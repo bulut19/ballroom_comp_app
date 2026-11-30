@@ -20,10 +20,12 @@ MAYA_LEVELS = {"Latin": "Silver", "Smooth": "Silver", "Rhythm": "Bronze", "Stand
 ALEX_LEVELS = {"Latin": "Silver", "Smooth": "Silver", "Rhythm": "Bronze", "Standard": "Silver"}
 JORDAN_LEVELS = {"Latin": "Bronze", "Smooth": "Silver"}
 SILVER_CHA_CHA_OTHERS = 14
+SILVER_SMOOTH_OTHERS = 12  # Silver Smooth Foxtrot gets a quarterfinal once Maya and Alex enter
+SOLO_SHARE = 0.45          # share of seeded dancers who also enter Solo Proficiency events
 
 
 def _random_levels(rnd: random.Random, k: int | None = None) -> dict:
-    styles = rnd.sample(CORE_STYLES, k or rnd.randint(2, 4))
+    styles = rnd.sample(CORE_STYLES, k or rnd.randint(3, 4))
     return {s: rnd.choices(list(LEVEL_WEIGHTS), weights=list(LEVEL_WEIGHTS.values()))[0] for s in styles}
 
 
@@ -115,7 +117,7 @@ def seed_lone_star(conn, rnd: random.Random, ids: dict) -> dict:
     out.update(alex_rid=alex_rid, jordan_rid=jordan_rid)
 
     couples = _pair_couples(conn, rnd, exclude={ids["maya"], ids["alex"], ids["jordan"]})
-    couples = couples[:42]
+    couples = couples[:56]
     regs: dict[int, str] = {}
     for i, (lead, follow) in enumerate(couples):
         levels = _random_levels(rnd)
@@ -123,14 +125,26 @@ def seed_lone_star(conn, rnd: random.Random, ids: dict) -> dict:
             levels["Latin"] = "Silver"
         elif levels.get("Latin") == "Silver":
             levels["Latin"] = rnd.choice(["Bronze", "Gold"])
+        silver_smooth = SILVER_CHA_CHA_OTHERS <= i < SILVER_CHA_CHA_OTHERS + SILVER_SMOOTH_OTHERS
+        if silver_smooth:
+            levels["Smooth"] = "Silver"
         lrid = _register_paid(conn, lead, comp_id, "lead", levels)
         frid = _register_paid(conn, follow, comp_id, "follow", levels)
         regs[lead], regs[follow] = lrid, frid
         for group in reg.list_events(conn, comp_id, lrid):
             for row in group["rows"]:
-                must = i < SILVER_CHA_CHA_OTHERS and group["style"] == "Latin" and row["dance"] in ("Cha Cha", "Rumba")
-                if must or rnd.random() < 0.6:
+                must = (i < SILVER_CHA_CHA_OTHERS and group["style"] == "Latin" and row["dance"] in ("Cha Cha", "Rumba")) \
+                    or (silver_smooth and group["style"] == "Smooth" and row["dance"] in ("Foxtrot", "Waltz"))
+                if must or rnd.random() < 0.72:
                     reg.add_entry(conn, lrid, row["event_id"], "partner", frid, role="lead", notify_partner=False)
+
+    # Some dancers also enter Solo Proficiency events (separate, role-specific events).
+    for pid, rid in regs.items():
+        if rnd.random() >= SOLO_SHARE:
+            continue
+        solos = [r["solo_event_id"] for g in reg.list_events(conn, comp_id, rid) for r in g["rows"] if r["solo_event_id"]]
+        for ev in rnd.sample(solos, min(len(solos), rnd.randint(1, 3))):
+            reg.add_entry(conn, rid, ev, "solo")
 
     # Alex dances some Silver Standard with a UT Austin follow; Latin/Smooth/Rhythm stay open for Maya.
     ut_follow = conn.execute(

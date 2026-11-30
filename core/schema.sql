@@ -384,3 +384,13 @@ CREATE TABLE IF NOT EXISTS demo_state (
     key   TEXT PRIMARY KEY,                 -- stage, sim_clock, live_comp_id, ...
     value TEXT
 );
+
+-- Last alerted ETA / on-deck level per dancer and heat, so delay alerts fire only on
+-- 10+ minute shifts or newly crossed on-deck thresholds (SPEC 6.2).
+CREATE TABLE IF NOT EXISTS eta_alerts (
+    profile_id  INTEGER NOT NULL REFERENCES dancer_profiles(profile_id),
+    heat_id     INTEGER NOT NULL REFERENCES heats(heat_id),
+    last_eta    TEXT,
+    on_deck_min INTEGER,                    -- smallest heats-away threshold already alerted (5 or 2)
+    PRIMARY KEY (profile_id, heat_id)
+);
