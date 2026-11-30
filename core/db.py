@@ -1,7 +1,7 @@
 """SQLite connection helper and the data access contract (docs/BUILD_PLAN.md section 7).
 
 Pages call only these functions. They return plain dicts / lists of dicts.
-Functions for later phases are listed at the bottom as stubs so the contract is visible.
+Logic lives in the core modules named in each section; this file is the contract pages use.
 """
 from __future__ import annotations
 
@@ -368,23 +368,6 @@ def get_profile_stats(profile_id: int, season: str | None = None) -> dict:
         return profile_stats.season_counters(conn, profile_id, season)
     finally:
         conn.close()
-
-
-# ---------------------------------------------------------------------------
-# Contract stubs for later phases (signatures agreed in BUILD_PLAN section 7)
-# ---------------------------------------------------------------------------
-
-def _todo(phase: int):
-    raise NotImplementedError(f"Implemented in phase {phase}")
-
-
-# Organizer wizard
-def create_comp(basics): _todo(6)
-def save_style_level_matrix(comp_id, matrix): _todo(6)
-def save_schedule(comp_id, schedule): _todo(6)
-def save_judges_rules(comp_id, judges, sections): _todo(6)
-def publish_comp(comp_id): _todo(6)
-# Demo Control
 
 
 # ---------------------------------------------------------------------------
@@ -781,6 +764,108 @@ def claim_code_for_demo(registration_id) -> str:
 def claim_registration(profile_id, registration_id, code) -> dict:
     with tx() as conn:
         return _claims.claim(conn, profile_id, registration_id, code)
+
+
+# ---------------------------------------------------------------------------
+# Organizer Setup Wizard (logic in core.wizard)
+# ---------------------------------------------------------------------------
+from core import wizard as _wiz  # noqa: E402
+
+WizardError = _wiz.WizardError
+
+
+def create_comp(basics) -> int:
+    with tx() as conn:
+        return _wiz.create_comp(conn, basics)
+
+
+def save_style_level_matrix(comp_id, matrix, solo=True) -> dict:
+    with tx() as conn:
+        return _wiz.save_style_level_matrix(conn, comp_id, matrix, solo)
+
+
+def save_schedule(comp_id, plan) -> dict:
+    with tx() as conn:
+        return _wiz.save_schedule(conn, comp_id, plan)
+
+
+def save_judges_rules(comp_id, judges, sections) -> dict:
+    with tx() as conn:
+        return _wiz.save_judges_rules(conn, comp_id, judges, sections)
+
+
+def publish_comp(comp_id) -> dict:
+    with tx() as conn:
+        return _wiz.publish_comp(conn, comp_id)
+
+
+def wizard_reference() -> dict:
+    return _read(_wiz.reference)
+
+
+def wizard_template(name) -> dict:
+    return _read(_wiz.template, name)
+
+
+def wizard_default_dances(style, level) -> list[str]:
+    return _read(_wiz.default_dances, style, level)
+
+
+def wizard_matrix(comp_id) -> dict:
+    return _read(_wiz.matrix_of, comp_id)
+
+
+def wizard_plan(comp_id) -> dict:
+    return _read(_wiz.get_plan, comp_id)
+
+
+def wizard_suggest_rings(comp_id) -> dict:
+    return _read(_wiz.suggest_style_rings, comp_id)
+
+
+def wizard_draft_schedule(comp_id, plan) -> list[dict]:
+    return _read(_wiz.draft_schedule, comp_id, plan)
+
+
+def wizard_checklist(comp_id) -> list[tuple]:
+    return _read(_wiz.checklist, comp_id)
+
+
+def wizard_drafts() -> list[dict]:
+    return _read(_wiz.drafts)
+
+
+def wizard_basics(comp_id) -> dict:
+    return _read(_wiz.basics_of, comp_id)
+
+
+def list_schools() -> list[dict]:
+    conn = connect()
+    try:
+        return _rows(conn.execute("SELECT * FROM schools ORDER BY name"))
+    finally:
+        conn.close()
+
+
+def all_comps_for_copy() -> list[dict]:
+    conn = connect()
+    try:
+        return _rows(conn.execute("SELECT comp_id, name, start_date FROM competitions WHERE published=1 ORDER BY start_date DESC"))
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Accounts (logic in core.accounts)
+# ---------------------------------------------------------------------------
+from core import accounts as _acct  # noqa: E402
+
+AccountError = _acct.AccountError
+
+
+def create_account(first, last, email, role, levels=None, city="", state="") -> dict:
+    with tx() as conn:
+        return _acct.create_account(conn, first, last, email, role, levels, city, state)
 
 
 def dumps(obj) -> str:

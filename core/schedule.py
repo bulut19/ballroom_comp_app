@@ -61,6 +61,10 @@ def build_schedule(conn: sqlite3.Connection, comp_id: int) -> dict:
     if conn.execute("SELECT 1 FROM heats h JOIN rounds r USING(round_id) JOIN events e USING(event_id) "
                     "WHERE e.comp_id=? LIMIT 1", (comp_id,)).fetchone():
         return {"built": False}
+    from core import wizard  # wizard-made comps carry their own plan (rings per style, times)
+    plan = wizard.get_plan(conn, comp_id)
+    if plan:
+        return _build_from_plan(conn, comp_id, plan)
     comp = dict(conn.execute("SELECT * FROM competitions WHERE comp_id=?", (comp_id,)).fetchone())
     day = date.fromisoformat(comp["start_date"])
     rings = [dict(r) for r in conn.execute("SELECT * FROM rings WHERE comp_id=? ORDER BY ring_id", (comp_id,))]
@@ -174,6 +178,49 @@ def build_schedule(conn: sqlite3.Connection, comp_id: int) -> dict:
     for ring in {ring_a["ring_id"], ring_b["ring_id"]}:
         conn.execute("INSERT INTO schedule_items(comp_id, ring_id, type, label, start, duration_min) "
                      "VALUES (?,?, 'break', 'Lunch / Break', ?, ?)", (comp_id, ring, clock.to_iso(lunch_at), LUNCH[1]))
+    return {"built": True, "heats": len(heat_rows), "rounds": sum(len(v) for v in rounds_by_event.values())}
+
+
+def _build_from_plan(conn: sqlite3.Connection, comp_id: int, plan: dict) -> dict:
+    """Heat list for a comp set up in the wizard: each style runs on its assigned ring; morning =
+    first rounds then semifinals, lunch at the planned time, then finals; fixed heat length."""
+    comp = dict(conn.execute("SELECT * FROM competitions WHERE comp_id=?", (comp_id,)).fetchone())
+    day = date.fromisoformat(comp["start_date"])
+    rings = {r["name"]: r["ring_id"] for r in conn.execute("SELECT * FROM rings WHERE comp_id=? ORDER BY ring_id", (comp_id,))}
+    day_start = _at(day, time.fromisoformat(plan["day_start"]))
+    lunch_at = _at(day, time.fromisoformat(plan["lunch"]))
+    lunch_min, heat_min = int(plan["lunch_min"]), float(plan["heat_min"])
+    events = _events_with_couples(conn, comp_id)
+    rounds_by_event = {}
+    for ev in events:
+        rounds_by_event[ev["event_id"]] = []
+        for seq, name in enumerate(round_names(max(ev["n"], 1)), 1):
+            rid = conn.execute("INSERT INTO rounds(event_id, name, sequence) VALUES (?,?,?)",
+                               (ev["event_id"], name, seq)).lastrowid
+            rounds_by_event[ev["event_id"]].append((rid, name))
+    key = lambda ev: (ev["so"], ev["lr"], ev["is_solo_proficiency"], ev["dso"])  # noqa: E731
+    heat_rows = []
+    for ring_name, ring_id in rings.items():
+        evs = sorted([e for e in events if plan["style_rings"].get(e["style"]) == ring_name], key=key)
+        order = [rounds_by_event[e["event_id"]][0][0] for e in evs]
+        order += [rounds_by_event[e["event_id"]][1][0] for e in evs if len(rounds_by_event[e["event_id"]]) == 3]
+        order += [rounds_by_event[e["event_id"]][-1][0] for e in evs if len(rounds_by_event[e["event_id"]]) > 1]
+        t, lunch_done = day_start, False
+        for rid in order:
+            if not lunch_done and t + timedelta(minutes=heat_min) > lunch_at:
+                t = max(t, lunch_at) + timedelta(minutes=lunch_min)
+                lunch_done = True
+            heat_rows.append([rid, ring_id, 0, t, heat_min])
+            t += timedelta(minutes=heat_min)
+        conn.execute("INSERT INTO schedule_items(comp_id, ring_id, type, label, start, duration_min) "
+                     "VALUES (?,?, 'break', 'Lunch / Break', ?, ?)", (comp_id, ring_id, clock.to_iso(lunch_at), lunch_min))
+    for n, h in enumerate(sorted(heat_rows, key=lambda r: (r[3], r[1])), 1):
+        h[2] = n
+    for rid, ring_id, number, start, dur in heat_rows:
+        hid = conn.execute("INSERT INTO heats(round_id, ring_id, heat_number, scheduled_start, duration_min) VALUES (?,?,?,?,?)",
+                           (rid, ring_id, number, clock.to_iso(start), dur)).lastrowid
+        conn.execute("INSERT INTO schedule_items(comp_id, ring_id, type, heat_id, start, duration_min) VALUES (?,?, 'heat', ?,?,?)",
+                     (comp_id, ring_id, hid, clock.to_iso(start), dur))
     return {"built": True, "heats": len(heat_rows), "rounds": sum(len(v) for v in rounds_by_event.values())}
 
 
