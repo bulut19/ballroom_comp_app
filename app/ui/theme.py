@@ -302,6 +302,21 @@ STREAMLIT_CSS += """
 .st-key-demogrid button p { font-size: 10px !important; font-weight: 700; text-align: center; line-height: 1.2; }
 .st-key-demogrid button [data-testid="stIconMaterial"] { color: #dfa3f9; font-size: 22px; }
 .st-key-demogrid button:disabled { opacity: .45; }
+.st-key-demogrid [data-testid="stPopover"] button { min-height: 78px !important; }
+.st-key-demogrid [data-testid="stPopover"] button > div, .st-key-demogrid [data-testid="stPopover"] button > div > span { flex-direction: column !important; gap: 5px; }
+[data-testid="stAlert"] p { font-size: 11px !important; }
+"""
+
+STREAMLIT_CSS += """
+.livebar.likely { background: linear-gradient(110deg, #4b3a2b, #3a2d25); border-color: #8b6a47; }
+.livebar.likely .ico, .livebar.likely span { color: #f3cf9b; }
+.livebar.soft .ico { color: #d7b5e6; }
+.livebar.soft span { color: #d9c5df; }
+.livebar { margin: 0; }
+.nextheat h3 { font-size: 14px !important; margin: 6px 0 !important; font-weight: 700 !important; }
+[data-testid="stMarkdownContainer"] .nextheat p { font-size: 11px !important; margin: 6px 0; }
+.schedule-row { margin: 0; }
+.schedule-row b .pill { font-size: 8px; padding: 2px 6px; margin-left: 4px; vertical-align: middle; }
 """
 
 

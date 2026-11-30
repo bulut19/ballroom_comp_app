@@ -35,4 +35,15 @@ Re-run the seed command any time to reset the database. Tests: `python -m pytest
 - Phase 3 (TBA and entries): cross-school TBA matching with proposals, accept/decline, expiry,
   waitlist; My Events (entries, TBA Matching, Requests); Notifications inbox with preferences;
   live toasts; Demo Control with Run TBA Matching and Reset Demo Scenario.
+- Phase 4 (live comp day): auto-drafted heat schedule (2 floors, lunch, no dancer clashes),
+  delay engine with Confirmed / Likely / Scheduled tiers, ETAs where breaks absorb delay,
+  on-deck and 10+ minute delay alerts, My Schedule with live refresh, Demo Control actions
+  (Start Next Heat, Add 12-min Delay, Send Announcement, Simulate results posted late).
+
+## Demo stages
+
+- **A, pre-comp** (real clock): registration open, heat list not published.
+- **B, comp day** (simulated clock): first *Start Next Heat* publishes the heat list and starts the
+  day at Heat 45 (10:52, Floor A); each press ends the heat on the floor and starts the next.
+- **C, results posted**: phase 5.
 Later phases are listed in `docs/BUILD_PLAN.md` section 8.
