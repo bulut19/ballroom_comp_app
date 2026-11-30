@@ -14,16 +14,18 @@ def persona_picker() -> None:
     ids = [d["profile_id"] for d in dancers]
     labels = {d["profile_id"]: f'{d["first_name"]} {d["last_name"]} · {d["school_abbr"]} · {d["account_code"]}'
               for d in dancers}
-    current = st.session_state.profile_id
-    if current in ids:  # keep the widget in step with the session (e.g. after creating an account)
-        st.session_state["persona_select"] = current
+    def switch() -> None:
+        # Runs before the rerun, so profile_id already holds the new persona when the page draws.
+        st.session_state.profile_id = st.session_state.persona_select
+
+    # Keep the widget in step with the session (e.g. after creating an account). Because the change is
+    # applied in the callback above, this never overwrites a choice the user just made.
+    if st.session_state.profile_id in ids:
+        st.session_state["persona_select"] = st.session_state.profile_id
     with st.container(key="persona_box"):
-        choice = st.selectbox("Demo · Log in as", ids, format_func=labels.get, key="persona_select")
+        st.selectbox("Demo · Log in as", ids, format_func=labels.get, key="persona_select", on_change=switch)
         with st.container(key="link_newacct"):
             st.button("New dancer? Create an account", key="new_account", on_click=router.go, args=("create_account",))
-    if choice != current:
-        st.session_state.profile_id = choice
-        st.rerun()
 
 
 def render() -> None:
