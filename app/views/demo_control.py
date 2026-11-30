@@ -99,8 +99,8 @@ def render() -> None:
     ui.html(ui.pagehead("Organizer Console"))
     tab = ui.segmented("oc_tab", ["Setup Wizard", "Demo Control"], default="Demo Control")
     if tab == "Setup Wizard":
-        router.nav_to("wizard")
         st.session_state["seg_value_oc_tab"] = "Demo Control"
+        router.nav_to("wizard")
         st.rerun()
 
     comp_id = db.get_live_comp_id()

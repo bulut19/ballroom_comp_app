@@ -174,14 +174,16 @@ def bottom_nav(items: list[tuple[str, str, str]], active: str, on_click: Callabl
 STEP_LABELS = ["Registration", "Events", "Review & Pay", "Confirm"]
 
 
-def step_bar(current: int) -> str:
-    """Four-step indicator shared by 04, 05, Review & Pay and Confirm."""
+def step_bar(current: int, labels: list[str] | None = None) -> str:
+    """Step indicator shared by 04, 05, Review & Pay, Confirm (and the Setup Wizard with its own labels)."""
+    labels = labels or STEP_LABELS
     cells = []
-    for i, label in enumerate(STEP_LABELS, 1):
+    for i, label in enumerate(labels, 1):
         cls = "current" if i == current else ("complete" if i < current else "")
         inner = icon("check") if i < current else str(i)
         cells.append(f'<div class="step {cls}"><div class="bubble">{inner}</div><small>{e(label)}</small></div>')
-    return f'<div class="steps">{"".join(cells)}</div>'
+    cols = f' style="grid-template-columns:repeat({len(labels)},1fr)"' if len(labels) != 4 else ""
+    return f'<div class="steps"{cols}>{"".join(cells)}</div>'
 
 
 def back_header(title: str, on_back: Callable, key: str) -> None:
@@ -424,3 +426,24 @@ def placement_table_html(table: dict) -> str:
         body.append(f"<tr><td>{e(short)}</td>" + "".join(f"<td>{r[k]}</td>" for k, _ in table["columns"]) + "</tr>")
     body.append('<tr class="total"><td>Total</td>' + "".join(f"<td>{table['total'][k]}</td>" for k, _ in table["columns"]) + "</tr>")
     return f'<table class="pltable"><thead><tr><th>Competition</th>{head}</tr></thead><tbody>{"".join(body)}</tbody></table>'
+
+
+def matrix_grid(matrix: dict, levels_by_style: dict) -> str:
+    """Styles x levels overview: number of dances offered in each cell."""
+    all_levels = []
+    for lv in levels_by_style.values():
+        for x in lv:
+            if x not in all_levels:
+                all_levels.append(x)
+    head = "".join(f"<th>{e(l[:3] if l != 'Newcomer' else 'New')}</th>" for l in all_levels)
+    rows = []
+    for style, lv in levels_by_style.items():
+        cells = []
+        for l in all_levels:
+            n = len(matrix.get(style, {}).get(l, []))
+            if l not in lv:
+                cells.append('<td class="na">\u00b7</td>')
+            else:
+                cells.append(f'<td class="{"on" if n else ""}">{n or "\u2013"}</td>')
+        rows.append(f'<tr class="{"" if style in matrix else "off"}"><td>{e(style)}</td>{"".join(cells)}</tr>')
+    return f'<table class="pltable matrix"><thead><tr><th>Style</th>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table>'

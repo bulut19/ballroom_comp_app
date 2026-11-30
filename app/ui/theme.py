@@ -366,6 +366,20 @@ table.bce td.chk { color: #ade8b9; font-weight: 800; }
 .st-key-claimbox { background: #2f2137; border: 1px solid #5d4466; border-radius: 13px; padding: 10px; gap: 6px !important; }
 """
 
+STREAMLIT_CSS += """
+/* ---------- setup wizard ---------- */
+.pltable.matrix td.on { color: #2f1439; background: #e1a8f9; font-weight: 800; border-radius: 6px; }
+.pltable.matrix td.na { color: #5d4a66; }
+.pltable.matrix tr.off td { color: #6f5c78; }
+.pltable.matrix td { padding: 6px 2px; }
+[class*="st-key-wzstyle_"] { background: #33233b; border: 1px solid #65496c; border-radius: 15px; padding: 10px 12px; gap: 4px !important; }
+.wz-level { font-size: 11px; font-weight: 700; margin-top: 4px; }
+[data-testid="stForm"] { background: #33233b; border: 1px solid #65496c; border-radius: 15px; padding: 12px; }
+[data-testid="stForm"] label p { font-size: 10.5px !important; }
+[data-testid="stDateInput"] input, [data-testid="stNumberInput"] input, [data-testid="stTimeInput"] input,
+[data-testid="stTextArea"] textarea { background: #3b2a44 !important; color: #fff9ff !important; font-size: 12px !important; }
+"""
+
 
 def inject() -> None:
     """Inject all CSS. Call once per run, before rendering any view."""

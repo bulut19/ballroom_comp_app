@@ -15,9 +15,12 @@ def persona_picker() -> None:
     labels = {d["profile_id"]: f'{d["first_name"]} {d["last_name"]} · {d["school_abbr"]} · {d["account_code"]}'
               for d in dancers}
     current = st.session_state.profile_id
+    if current in ids:  # keep the widget in step with the session (e.g. after creating an account)
+        st.session_state["persona_select"] = current
     with st.container(key="persona_box"):
-        choice = st.selectbox("Demo · Log in as", ids, index=ids.index(current) if current in ids else 0,
-                              format_func=labels.get, key="persona_select")
+        choice = st.selectbox("Demo · Log in as", ids, format_func=labels.get, key="persona_select")
+        with st.container(key="link_newacct"):
+            st.button("New dancer? Create an account", key="new_account", on_click=router.go, args=("create_account",))
     if choice != current:
         st.session_state.profile_id = choice
         st.rerun()

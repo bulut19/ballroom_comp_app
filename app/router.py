@@ -23,7 +23,7 @@ ORGANIZER_NAV = [
 
 # Pages that live under a nav tab (for the highlighted tab).
 NAV_PARENT = {
-    "home": "home", "find": "home", "comp_info": "home", "notifications": "home",
+    "home": "home", "find": "home", "comp_info": "home", "notifications": "home", "create_account": "home",
     "register": "my_events", "signup": "my_events", "review_pay": "my_events", "confirm": "my_events",
     "my_events": "my_events",
     "schedule": "schedule",

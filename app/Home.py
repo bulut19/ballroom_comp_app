@@ -17,8 +17,9 @@ import streamlit as st  # noqa: E402
 from app import router  # noqa: E402
 from app.ui import components as ui  # noqa: E402
 from app.ui import theme  # noqa: E402
-from app.views import (comp_info, confirm, demo_control, find, home, my_events, notifications,  # noqa: E402
-                       placeholder, profile, register, results, review_pay, round_detail, schedule, signup)
+from app.views import (comp_info, confirm, create_account, demo_control, find, home, my_events, notifications,  # noqa: E402
+                       placeholder, profile, register, results, review_pay, round_detail, schedule, signup,
+                       wizard)
 from core import db  # noqa: E402
 
 st.set_page_config(page_title="Collegiate Ballroom", page_icon=":material/music_note:",
@@ -55,11 +56,9 @@ PAGES = {
     "schedule": schedule.render,
     "results": results.render,
     "round_detail": round_detail.render,
+    "wizard": wizard.render,
+    "create_account": create_account.render,
 }
-PLACEHOLDERS = {
-    "wizard": ("Organizer Console · Setup Wizard", "The styles × levels × dances wizard arrives in phase 6."),
-}
-
 # Toasts queued by the notification watcher (below) show on the next full run.
 for title, body in st.session_state.pop("pending_toasts", []):
     st.toast(f"**{title}** \u00b7 {body}", icon=":material/notifications:")
@@ -68,8 +67,7 @@ page = st.session_state.page
 if page in PAGES:
     PAGES[page]()
 else:
-    title, body = PLACEHOLDERS.get(page, ("Not found", "Unknown page."))
-    placeholder.render(title, body)
+    placeholder.render("Not found", "Unknown page.")
 
 ui.bottom_nav(router.ORGANIZER_NAV if organizer else router.COMPETITOR_NAV, router.active_tab(), router.nav_to)
 
