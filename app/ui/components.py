@@ -361,3 +361,66 @@ def schedule_row(item: dict, selected: bool = False, show_mine: bool = False) ->
     mine = f" {pill('You', 'lav')}" if show_mine and item.get("mine") else ""
     return (f'<div class="schedule-row{" selected" if selected else ""}"><div class="timecol">{e(hm(item["scheduled"]))}</div>'
             f'<div><b>{e(item["label"])}{mine}</b><small>{e(" · ".join(parts))}</small></div></div>')
+
+
+# ---------------------------------------------------------------------------
+# Results and profile pieces (screens 08, 09, 10)
+# ---------------------------------------------------------------------------
+
+def result_row(r: dict) -> str:
+    text, cls = r["pill"]
+    return (f'<div class="result-row"><div><b>{e(r["label"])}</b><small>{e(r["text"])}</small></div>'
+            f'{pill(text, cls)}{icon("chevron")}</div>')
+
+
+def recall_strip(judges: list[dict], marks: list[bool]) -> str:
+    cells = "".join(f'<div class="recall {"yes" if m else "no"}"><span>{e(j["label"])}</span><i>{"✓" if m else "–"}</i></div>'
+                    for j, m in zip(judges, marks))
+    cls = "recallstrip" + (" j5" if len(judges) == 5 else "")
+    return f'<div class="{cls}" style="grid-template-columns:repeat({len(judges)},1fr)">{cells}</div>'
+
+
+def judge_grid(judges: list[dict], marks: list[int]) -> str:
+    cells = "".join(f'<div class="judge"><b>{e(j["label"])}</b><strong>{e(m)}</strong></div>' for j, m in zip(judges, marks))
+    return f'<div class="judge-grid" style="grid-template-columns:repeat({len(judges)},1fr)">{cells}</div>'
+
+
+def judge_legend(judges: list[dict]) -> str:
+    names = " · ".join(f"{j['label']} {j['full_name']}" for j in judges if j.get("full_name"))
+    return f'<div class="judge-legend">Judges: {e(names)}</div>' if names else ""
+
+
+def bce_callback_table(rnd: dict) -> str:
+    """BCE-style callback sheet: No., couple, one column per judge with a check, total. Non-advancers greyed."""
+    head = "".join(f"<th>{e(j['label'])}</th>" for j in rnd["judges"])
+    rows = []
+    for r in rnd["rows"]:
+        cls = "mine" if r["mine"] else ("" if r["advanced"] else "out")
+        cells = "".join(f'<td class="chk">✓</td>' if m else "<td></td>" for m in r["marks"])
+        rows.append(f'<tr class="{cls}"><td>{e(r["number"])}</td><td class="couple">{e(r["couple"])}</td>{cells}'
+                    f'<td><b>{e(r["total"])}</b></td></tr>')
+    return (f'<div class="bce-wrap"><table class="bce"><thead><tr><th>No.</th><th class="couple">Couple</th>{head}'
+            f'<th>Total</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>')
+
+
+def bce_final_table(rnd: dict) -> str:
+    """BCE-style final: No., couple, each judge's placement, official place (as published)."""
+    head = "".join(f"<th>{e(j['label'])}</th>" for j in rnd["judges"])
+    rows = []
+    for r in rnd["rows"]:
+        cells = "".join(f"<td>{e(m)}</td>" for m in r["marks"])
+        rows.append(f'<tr class="{"mine" if r["mine"] else ""}"><td>{e(r["number"])}</td><td class="couple">{e(r["couple"])}</td>'
+                    f'{cells}<td><b>{e(ordinal(r["place"]) if r["place"] else "")}</b></td></tr>')
+    return (f'<div class="bce-wrap"><table class="bce"><thead><tr><th>No.</th><th class="couple">Couple</th>{head}'
+            f'<th>Place</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>')
+
+
+def placement_table_html(table: dict) -> str:
+    head = "".join(f"<th>{e(label)}</th>" for _, label in table["columns"])
+    body = []
+    for r in table["rows"]:
+        short = r["comp"].replace(" Collegiate Classic", "").replace(" Invitational", "").replace(" Classic", "") \
+                         .replace(" Kickoff", "")
+        body.append(f"<tr><td>{e(short)}</td>" + "".join(f"<td>{r[k]}</td>" for k, _ in table["columns"]) + "</tr>")
+    body.append('<tr class="total"><td>Total</td>' + "".join(f"<td>{table['total'][k]}</td>" for k, _ in table["columns"]) + "</tr>")
+    return f'<table class="pltable"><thead><tr><th>Competition</th>{head}</tr></thead><tbody>{"".join(body)}</tbody></table>'

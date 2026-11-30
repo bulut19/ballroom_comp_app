@@ -41,7 +41,8 @@ def render() -> None:
         ui.tap(f"notif_{n['notification_id']}", ui.notification_card(n, db.time_ago(n["created_at"])),
                _open, (n,), label=n["payload"].get("title", "Open"))
 
-    with st.expander("Notification preferences"):
+    ui.html(ui.section_title("Preferences", "Per notification type"))
+    if st.toggle("Edit notification preferences", key="nt_prefs_open"):
         prefs = db.get_notification_prefs(pid)
         for ntype, label in PREF_LABELS.items():
             st.toggle(label, value=prefs.get(ntype, True), key=f"pref_{pid}_{ntype}",
