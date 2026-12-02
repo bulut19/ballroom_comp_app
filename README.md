@@ -4,6 +4,10 @@ A competitor-facing companion app for college ballroom competitions. It works on
 **O2CM** and **Ballroom Comp Express (BCE)**, which remain the source of truth for scoring and
 running comps. Built as an MVP for OM286 by a two-person team.
 
+**Live demo: [mbballroomcomp.streamlit.app](https://mbballroomcomp.streamlit.app/)**. Tap
+**Start a private demo room** at the bottom of Home so your clicks don't affect other visitors. If
+the app is asleep, click the wake-up button and wait about 30 seconds.
+
 ## Features
 
 **For competitors**
