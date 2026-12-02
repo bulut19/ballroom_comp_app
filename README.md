@@ -1,16 +1,39 @@
-# Collegiate Ballroom Comp App (OM286 MVP)
+# Collegiate Ballroom Comp App
 
-A competitor-facing layer on top of **O2CM** and **Ballroom Comp Express (BCE)** for college
-ballroom competitions. Dancers find and register for comps, sign up for events (named partner,
-Solo Proficiency, or cross-school TBA), follow a live schedule with confidence-labeled delay
-alerts, see round and final results with per-judge marks, and track progress on a profile.
-O2CM/BCE stay the source of truth for scoring and running comps.
+A competitor-facing companion app for college ballroom competitions. It works on top of
+**O2CM** and **Ballroom Comp Express (BCE)**, which remain the source of truth for scoring and
+running comps. Built as an MVP for OM286 by a two-person team.
 
-Built with **Python + Streamlit + SQLite** and **fake seeded data**. Everything simulated is
-labeled in the app (TEST MODE, Mock live status, Demo source).
+## Features
 
-Read `PROJECT-NOTES.md` first. Spec: `docs/SPEC.md`. Build plan: `docs/BUILD_PLAN.md`.
-Visual design: `docs/design/`.
+**For competitors**
+- Find competitions and register, with school verification and level eligibility per style
+- Sign up for events with a named partner, as Solo Proficiency, or as **TBA**: the app proposes a
+  partner from another school, and both dancers accept
+- One flat registration fee covers every event (test-mode payment and receipt)
+- A live heat schedule with delay estimates labeled Confirmed, Likely or Scheduled, plus on-deck alerts
+- Round-by-round results with per-judge recall marks and final scoresheets
+- A profile with season counters, placement trends, level progression across seasons, and claiming
+  of past results
+
+**For organizers**
+- A five-step Setup Wizard (basics, styles × levels × dances, schedule and floors, judges and rules,
+  preview and publish)
+- Demo Control, which simulates the live competition day (heats, delays, callbacks, finals,
+  announcements)
+
+**Built with** Python, Streamlit, SQLite, pandas and plotly, running on **fictional seeded data**.
+Everything simulated is labeled in the app (TEST MODE, Mock live status, Demo source).
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [docs/SPEC.md](docs/SPEC.md) | Product spec: users, features, metrics, data model |
+| [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) | Architecture, build phases, seed data, test plan |
+| [docs/DEVELOPMENT_NOTES.md](docs/DEVELOPMENT_NOTES.md) | Development timeline, changes after review, personas, evaluation survey |
+| [PROJECT-NOTES.md](PROJECT-NOTES.md) | Decision log and the demo's consistency rules |
+| [docs/design/](docs/design/) | Screen designs (HTML, PNG, shared CSS) |
 
 ## Install and run
 
@@ -48,15 +71,13 @@ The seed also has about 400 background dancers with careers over three seasons: 
 full dance sets, levels from Newcomer through Gold to Novice, Pre-Champ and Championship, and comps from
 small (straight finals) to big championships whose first rounds have 40+ couples.
 
-## Share a link (Streamlit Community Cloud)
+## Deploying (Streamlit Community Cloud)
 
 1. Go to **share.streamlit.io** and sign in with GitHub.
-2. **Create app** -> repository `bulut19/ballroom_comp_app`, branch `main`, main file `app/Home.py`.
-   Under **Advanced settings** pick Python 3.13. **Deploy**.
-3. The app builds its demo data on first start (no seed command needed) and re-dates it when it was seeded
-   on an earlier day, so "registration open" and relative dates stay right.
-4. For a private repo the app is private: invite viewers by email in the app's **Share** settings, or make
-   the app public there.
+2. **Create app**: repository `bulut19/ballroom_comp_app`, branch `main`, main file `app/Home.py`.
+   **Deploy**. The pinned requirements work on Python 3.12 and 3.13.
+3. The app builds its demo data on first start (no seed command needed). If the data was seeded on an
+   earlier day it is re-dated, so "registration open" and other relative dates stay correct.
 
 **Private demo rooms.** Everyone on the plain link shares one demo, so one person's Reset or Start Next Heat
 changes it for everybody. To demo without interference, tap **Start a private demo room** (Home or Demo
@@ -143,7 +164,7 @@ core/       schema.sql, db.py (the contract pages call), clock, registration, ma
             demo (stages + Demo Control), results, profile_stats, claims, wizard, accounts, notify, adapters/
 seed/       generate_data.py (reference data, comps, people), lone_star.py (live comp), history.py (past results), names.py
 tests/      pytest: seed, registration, matching, delay, results, profile stats, wizard, end-to-end flow
-docs/       SPEC.md, BUILD_PLAN.md, CLAUDE_CODE_PROMPTS.md, design/ (12 screens, style.css, assets)
+docs/       SPEC.md, BUILD_PLAN.md, DEVELOPMENT_NOTES.md, CLAUDE_CODE_PROMPTS.md, design/ (12 screens, style.css, assets)
 ```
 
 ## Screens
@@ -153,8 +174,11 @@ Review & Pay, Confirm, 06 My Events & TBA, 07 My Schedule, 08 Results, 09 Round 
 10 My Profile, 11 Notifications, 12 Organizer Console (Demo Control and Setup Wizard), plus
 Create Account. Screens without a mockup reuse the design's components and tokens.
 
-## Not built (out of MVP scope or cut order)
+## Out of scope for the MVP
 
-A/B experiments (first in the cut order), native push, real O2CM/BCE adapters, real payments,
-skating-system tabulation inside the app, team/captain features, non-official events (shown as
-information only), the O2CM-style results layout.
+- Real O2CM/BCE adapters, real authentication and real payments
+- Native push notifications (the MVP uses an in-app inbox and toasts)
+- Official tabulation inside the app (places come from the scoring platform)
+- Team and captain features, organizer-defined custom events, and non-official events
+  (shown as information only)
+- A/B experiments and an O2CM-style results layout
